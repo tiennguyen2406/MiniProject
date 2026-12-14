@@ -19,9 +19,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	stockv1 "github.com/tiennguyen2406/MiniProject/gen/go/mini/stock/v1"
 	"github.com/tiennguyen2406/MiniProject/pkg/db"
+	"github.com/tiennguyen2406/MiniProject/pkg/outbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/tenant"
 	stockgrpc "github.com/tiennguyen2406/MiniProject/services/stock/internal/adapter/grpc"
 	"github.com/tiennguyen2406/MiniProject/services/stock/internal/usecase"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -129,6 +131,79 @@ func TestRLS_AC12_MissingTenantAndDeleteDenied(t *testing.T) {
 			t.Fatalf("expected permission denied (42501) on DELETE %s, got %v", tbl, delErr)
 		}
 	}
+}
+
+func TestStockAdjust_EX03_SafeAdjustmentAndBelowReservedDenied(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	appPool := setupIsolatedTestDB(t, ctx)
+	client := startTestStockServer(t, appPool)
+
+	anCtx := tenant.AppendToOutgoingContext(ctx, tenant.NewIdentity(uuid.MustParse(tenantAID), "an", []string{"order.create"}))
+	if _, err := client.AdjustStock(anCtx, &stockv1.AdjustStockRequest{Sku: "BAN-01", Delta: 5}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("expected PERMISSION_DENIED without stock.adjust, got %v", err)
+	}
+
+	holdStockForAdjustTest(t, ctx, appPool, "BAN-01", 2)
+
+	chiCtx := tenant.AppendToOutgoingContext(ctx, tenant.NewIdentity(uuid.MustParse(tenantAID), "chi", []string{"order.approve", "stock.adjust"}))
+	_, err := client.AdjustStock(chiCtx, &stockv1.AdjustStockRequest{Sku: "BAN-01", Delta: -9})
+	assertFailedPreconditionReason(t, err, "ON_HAND_BELOW_RESERVED")
+
+	got, err := client.GetItems(chiCtx, &stockv1.GetItemsRequest{Skus: []string{"BAN-01"}})
+	if err != nil || len(got.GetItems()) != 1 || got.GetItems()[0].GetOnHand() != 10 || got.GetItems()[0].GetReserved() != 2 {
+		t.Fatalf("expected BAN-01 unchanged (10/2) after rejected adjust, got %+v err=%v", got.GetItems(), err)
+	}
+
+	edgeResp, err := client.AdjustStock(chiCtx, &stockv1.AdjustStockRequest{Sku: "BAN-01", Delta: -8})
+	if err != nil || edgeResp.GetItem().GetOnHand() != 2 || edgeResp.GetItem().GetAvailable() != 0 {
+		t.Fatalf("expected boundary adjust on_hand=2 available=0, got %+v err=%v", edgeResp.GetItem(), err)
+	}
+
+	incResp, err := client.AdjustStock(chiCtx, &stockv1.AdjustStockRequest{Sku: "BAN-01", Delta: 5})
+	if err != nil || incResp.GetItem().GetOnHand() != 7 || incResp.GetItem().GetAvailable() != 5 {
+		t.Fatalf("expected +5 adjust on_hand=7 available=5, got %+v err=%v", incResp.GetItem(), err)
+	}
+
+	dungCtx := tenant.AppendToOutgoingContext(ctx, tenant.NewIdentity(uuid.MustParse(tenantBID), "dung", []string{"order.create", "order.approve", "stock.adjust"}))
+	if _, err := client.AdjustStock(dungCtx, &stockv1.AdjustStockRequest{Sku: "BAN-01", Delta: 1}); status.Code(err) != codes.NotFound {
+		t.Fatalf("expected NOT_FOUND on cross-tenant adjust, got %v", err)
+	}
+}
+
+func holdStockForAdjustTest(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sku string, qty int32) {
+	t.Helper()
+	orderID := uuid.New()
+	env, _, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+		EventType:     outbox.EventOrderApproved,
+		Source:        "order",
+		TenantID:      uuid.MustParse(tenantAID),
+		CorrelationID: orderID.String(),
+		Data: outbox.OrderApprovedData{
+			OrderID: orderID.String(),
+			Lines:   []outbox.OrderLineItem{{SKU: sku, Quantity: qty}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("build envelope: %v", err)
+	}
+	if err := usecase.NewStockUsecase(pool).ReserveForOrder(ctx, "stock-reserve", env); err != nil {
+		t.Fatalf("ReserveForOrder failed: %v", err)
+	}
+}
+
+func assertFailedPreconditionReason(t *testing.T, err error, wantReason string) {
+	t.Helper()
+	if status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("got code %v, want FAILED_PRECONDITION (err=%v)", status.Code(err), err)
+	}
+	for _, d := range status.Convert(err).Details() {
+		if info, ok := d.(*errdetails.ErrorInfo); ok && info.GetReason() == wantReason {
+			return
+		}
+	}
+	t.Fatalf("expected ErrorInfo reason %q, got err %v", wantReason, err)
 }
 
 func startTestStockServer(t *testing.T, pool *pgxpool.Pool) stockv1.StockServiceClient {

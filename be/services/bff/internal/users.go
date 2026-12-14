@@ -32,13 +32,13 @@ var devUsers = map[string]DevUser{
 		UserID:       "chi",
 		TenantID:     TenantAID,
 		TenantName:   "Công ty A",
-		Capabilities: []string{"order.approve"},
+		Capabilities: []string{"order.approve", "stock.adjust"},
 	},
 	"dung": {
 		UserID:       "dung",
 		TenantID:     TenantBID,
 		TenantName:   "Công ty B",
-		Capabilities: []string{"order.create", "order.approve"},
+		Capabilities: []string{"order.create", "order.approve", "stock.adjust"},
 	},
 }
 

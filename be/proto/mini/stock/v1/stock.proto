@@ -6,6 +6,7 @@ package mini.stock.v1;
 service StockService {
   rpc ListItems(ListItemsRequest) returns (ListItemsResponse);
   rpc GetItems(GetItemsRequest) returns (GetItemsResponse);
+  rpc AdjustStock(AdjustStockRequest) returns (AdjustStockResponse);
 }
 
 // Money represents an exact monetary amount as a decimal string (never float64).
@@ -35,4 +36,13 @@ message GetItemsRequest {
 
 message GetItemsResponse {
   repeated StockItem items = 1;
+}
+
+message AdjustStockRequest {
+  string sku = 1;
+  int32 delta = 2;
+}
+
+message AdjustStockResponse {
+  StockItem item = 1;
 }

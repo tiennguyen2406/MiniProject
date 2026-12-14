@@ -40,6 +40,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/me", s.withAuth(s.handleMe))
 	mux.HandleFunc("GET /api/stock-items", s.withAuth(s.handleListStockItems))
+	mux.HandleFunc("POST /api/stock-items/{sku}/adjust", s.withAuth(s.handleAdjustStock))
 	mux.HandleFunc("GET /api/orders", s.withAuth(s.handleListOrders))
 	mux.HandleFunc("POST /api/orders", s.withAuth(s.handleCreateOrder))
 	mux.HandleFunc("GET /api/orders/{id}", s.withAuth(s.handleGetOrder))
@@ -98,6 +99,30 @@ func (s *Server) handleListStockItems(w http.ResponseWriter, r *http.Request, us
 		items = append(items, toStockItemDTO(it))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+type adjustStockBody struct {
+	Delta int32 `json:"delta"`
+}
+
+func (s *Server) handleAdjustStock(w http.ResponseWriter, r *http.Request, user DevUser) {
+	var body adjustStockBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, "INVALID_ARGUMENT", "Dữ liệu JSON không hợp lệ")
+		return
+	}
+	ctx, cancel := grpcContext(r.Context(), user, "")
+	defer cancel()
+
+	resp, err := s.stockClient.AdjustStock(ctx, &stockv1.AdjustStockRequest{
+		Sku:   r.PathValue("sku"),
+		Delta: body.Delta,
+	})
+	if err != nil {
+		writeGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"item": toStockItemDTO(resp.GetItem())})
 }
 
 func (s *Server) handleListOrders(w http.ResponseWriter, r *http.Request, user DevUser) {

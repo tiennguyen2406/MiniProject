@@ -26,6 +26,12 @@ UPDATE mini_stock.stock_items
 SET reserved = reserved - $2
 WHERE sku = $1;
 
+-- name: AdjustStockOnHand :one
+UPDATE mini_stock.stock_items
+SET on_hand = on_hand + $2
+WHERE sku = $1
+RETURNING tenant_id, sku, name, unit_price, currency_code, on_hand, reserved;
+
 -- name: GetReservationByOrderIDForUpdate :one
 SELECT id, tenant_id, order_id, status, created_at
 FROM mini_stock.reservations

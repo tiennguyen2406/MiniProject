@@ -44,26 +44,46 @@ func (s *Server) GetItems(ctx context.Context, req *stockv1.GetItemsRequest) (*s
 	return &stockv1.GetItemsResponse{Items: toProtoItems(items)}, nil
 }
 
+// AdjustStock updates on_hand for a SKU without letting on_hand fall below reserved.
+func (s *Server) AdjustStock(ctx context.Context, req *stockv1.AdjustStockRequest) (*stockv1.AdjustStockResponse, error) {
+	if req == nil || req.GetSku() == "" || req.GetDelta() == 0 {
+		return nil, statusWithReason(codes.InvalidArgument, "INVALID_ARGUMENT", "mã hàng và mức điều chỉnh không hợp lệ")
+	}
+	item, err := s.uc.AdjustStock(ctx, req.GetSku(), req.GetDelta())
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return &stockv1.AdjustStockResponse{Item: toProtoItem(item)}, nil
+}
+
 func toProtoItems(items []domain.StockItem) []*stockv1.StockItem {
 	out := make([]*stockv1.StockItem, 0, len(items))
 	for _, it := range items {
-		out = append(out, &stockv1.StockItem{
-			Sku:  it.SKU,
-			Name: it.Name,
-			UnitPrice: &stockv1.Money{
-				Amount:       it.UnitPrice.String(),
-				CurrencyCode: it.UnitPrice.CurrencyCode(),
-			},
-			OnHand:    it.OnHand,
-			Reserved:  it.Reserved,
-			Available: it.Available(),
-		})
+		out = append(out, toProtoItem(it))
 	}
 	return out
 }
 
+func toProtoItem(it domain.StockItem) *stockv1.StockItem {
+	return &stockv1.StockItem{
+		Sku:  it.SKU,
+		Name: it.Name,
+		UnitPrice: &stockv1.Money{
+			Amount:       it.UnitPrice.String(),
+			CurrencyCode: it.UnitPrice.CurrencyCode(),
+		},
+		OnHand:    it.OnHand,
+		Reserved:  it.Reserved,
+		Available: it.Available(),
+	}
+}
+
 func mapError(err error) error {
 	switch {
+	case errors.Is(err, domain.ErrPermissionDenied):
+		return statusWithReason(codes.PermissionDenied, "PERMISSION_DENIED", "bạn không có quyền điều chỉnh tồn kho")
+	case errors.Is(err, domain.ErrBelowReserved):
+		return statusWithReason(codes.FailedPrecondition, "ON_HAND_BELOW_RESERVED", "không thể giảm tồn thực tế nhỏ hơn số lượng đang giữ")
 	case errors.Is(err, domain.ErrItemNotFound):
 		return statusWithReason(codes.NotFound, "ITEM_NOT_FOUND", "không tìm thấy mặt hàng")
 	case errors.Is(err, domain.ErrInvalidInput):

@@ -75,6 +75,54 @@ func (u *StockUsecase) GetItems(ctx context.Context, skus []string) ([]domain.St
 	return items, nil
 }
 
+// AdjustStock validates stock.adjust capability and updates on_hand without violating on_hand >= reserved.
+func (u *StockUsecase) AdjustStock(ctx context.Context, sku string, delta int32) (domain.StockItem, error) {
+	id, ok := tenant.FromContext(ctx)
+	if !ok || !id.Has(domain.CapStockAdjust) {
+		return domain.StockItem{}, fmt.Errorf("%w: thiếu quyền %s", domain.ErrPermissionDenied, domain.CapStockAdjust)
+	}
+	cleanSKU := strings.TrimSpace(sku)
+	if cleanSKU == "" || delta == 0 {
+		return domain.StockItem{}, fmt.Errorf("%w: mã hàng hoặc mức điều chỉnh không hợp lệ", domain.ErrInvalidInput)
+	}
+
+	var updated domain.StockItem
+	err := db.InTx(ctx, u.pool, func(tx pgx.Tx) error {
+		q := repo.New(tx)
+		lockedRows, err := q.LockStockItemsBySKUs(ctx, []string{cleanSKU})
+		if err != nil {
+			return fmt.Errorf("lock stock item for adjust: %w", err)
+		}
+		if len(lockedRows) == 0 {
+			return fmt.Errorf("%w: không tìm thấy mặt hàng %s", domain.ErrItemNotFound, cleanSKU)
+		}
+		items, err := toDomainItems(lockedRows)
+		if err != nil {
+			return err
+		}
+		if err := items[0].ValidateAdjustment(delta); err != nil {
+			return err
+		}
+		row, err := q.AdjustStockOnHand(ctx, repo.AdjustStockOnHandParams{
+			Sku:    cleanSKU,
+			OnHand: delta,
+		})
+		if err != nil {
+			return fmt.Errorf("adjust stock on_hand: %w", err)
+		}
+		resItems, err := toDomainItems([]repo.MiniStockStockItem{row})
+		if err != nil {
+			return err
+		}
+		updated = resItems[0]
+		return nil
+	})
+	if err != nil {
+		return domain.StockItem{}, err
+	}
+	return updated, nil
+}
+
 // ReserveForOrder idempotently locks SKUs in sorted order and reserves all lines or none.
 func (u *StockUsecase) ReserveForOrder(
 	ctx context.Context,

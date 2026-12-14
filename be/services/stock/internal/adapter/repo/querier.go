@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	AddStockReserved(ctx context.Context, arg AddStockReservedParams) error
+	AdjustStockOnHand(ctx context.Context, arg AdjustStockOnHandParams) (MiniStockStockItem, error)
 	GetReservationByOrderIDForUpdate(ctx context.Context, orderID uuid.UUID) (MiniStockReservation, error)
 	GetStockItemsBySKUs(ctx context.Context, dollar_1 []string) ([]MiniStockStockItem, error)
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error

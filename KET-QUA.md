@@ -63,27 +63,34 @@ Phần cuối kết quả thật:
 PASS
 ok  	github.com/tiennguyen2406/MiniProject/services/order/internal/adapter/grpc	1.000s
 === RUN   TestStockRLS_AC04_CrossTenantIsolation
---- PASS: TestStockRLS_AC04_CrossTenantIsolation (0.51s)
+--- PASS: TestStockRLS_AC04_CrossTenantIsolation (0.46s)
 === RUN   TestRLS_AC12_MissingTenantAndDeleteDenied
---- PASS: TestRLS_AC12_MissingTenantAndDeleteDenied (0.47s)
+--- PASS: TestRLS_AC12_MissingTenantAndDeleteDenied (0.33s)
+=== RUN   TestStockAdjust_EX03_SafeAdjustmentAndBelowReservedDenied
+--- PASS: TestStockAdjust_EX03_SafeAdjustmentAndBelowReservedDenied (0.17s)
 PASS
-ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/adapter/grpc	1.006s
+ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/adapter/grpc	0.988s
+?   	github.com/tiennguyen2406/MiniProject/services/stock/internal/adapter/repo	[no test files]
+=== RUN   TestStockItem_ValidateAdjustment_EX03
+--- PASS: TestStockItem_ValidateAdjustment_EX03 (0.00s)
+PASS
+ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/domain	0.025s
 === RUN   TestReserve_AC07_DuplicateOrderApprovedEvent
---- PASS: TestReserve_AC07_DuplicateOrderApprovedEvent (0.50s)
+--- PASS: TestReserve_AC07_DuplicateOrderApprovedEvent (0.42s)
 === RUN   TestReserve_AC08_ConcurrentLastUnitContention
---- PASS: TestReserve_AC08_ConcurrentLastUnitContention (0.87s)
+--- PASS: TestReserve_AC08_ConcurrentLastUnitContention (0.74s)
 PASS
-ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/usecase	1.401s
+ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/usecase	1.179s
 === RUN   TestSaga_EX02_RelayOffApproveThenRelayOnReserved
---- PASS: TestSaga_EX02_RelayOffApproveThenRelayOnReserved (4.69s)
+--- PASS: TestSaga_EX02_RelayOffApproveThenRelayOnReserved (4.63s)
 === RUN   TestSaga_AC05_ApproveSufficientStockReserved
---- PASS: TestSaga_AC05_ApproveSufficientStockReserved (3.32s)
+--- PASS: TestSaga_AC05_ApproveSufficientStockReserved (3.28s)
 === RUN   TestSaga_AC06_ApproveInsufficientStockOutOfStock
---- PASS: TestSaga_AC06_ApproveInsufficientStockOutOfStock (3.64s)
+--- PASS: TestSaga_AC06_ApproveInsufficientStockOutOfStock (3.37s)
 === RUN   TestSaga_EX01_CancelReservedOrderReleasesStock
---- PASS: TestSaga_EX01_CancelReservedOrderReleasesStock (3.92s)
+--- PASS: TestSaga_EX01_CancelReservedOrderReleasesStock (3.95s)
 PASS
-ok  	github.com/tiennguyen2406/MiniProject/tests/integration	15.599s
+ok  	github.com/tiennguyen2406/MiniProject/tests/integration	15.259s
 ```
 
 ### 2.4 Build Frontend Next.js (`fe/`)
@@ -122,4 +129,5 @@ Sau đó đã khôi phục `FOR UPDATE`, sinh lại `sqlc` và chạy lại `go 
 - **Phần EX đã làm:**
   - **EX-01 (Hủy đơn đã giữ hàng — bước bù trừ):** Đạt — khi hủy đơn `RESERVED`, service đơn chuyển `CANCELLED` và phát `mini.ord.order.cancelled`; service kho nhận sự kiện qua inbox, khóa dòng theo `sku` và nhả lại số lượng `reserved` (kiểm chứng bởi `TestCancel_EX01_ReservedOrderCancelledAndInvalidFromPending` và `TestSaga_EX01_CancelReservedOrderReleasesStock`).
   - **EX-02 (Tắt relay, duyệt đơn, bật lại relay):** Đạt — khi đặt `OUTBOX_RELAY_ENABLED=false` ở service đơn, duyệt đơn xong đơn vẫn ở `APPROVED`, kho chưa giữ hàng và `mini_order.outbox` còn `1` dòng chưa phát (`published_at IS NULL`); sau khi bật lại relay (`OUTBOX_RELAY_ENABLED=true`), sự kiện tự động được phát tới kho và đơn chuyển sang `RESERVED` (kiểm chứng bởi `TestSaga_EX02_RelayOffApproveThenRelayOnReserved`).
-- **Điều chưa làm:** Chưa làm `EX-03`..`EX-06` (điều chỉnh tồn kho an toàn, Playwright, dead-letter, audit log); giao diện web đã kiểm tra bằng `pnpm build` và chạy thực tế qua 4 màn hình.
+  - **EX-03 (Thủ kho điều chỉnh tồn, không được làm `on_hand < reserved`):** Đạt — bổ sung RPC `AdjustStock` và endpoint BFF `POST /api/stock-items/{sku}/adjust` kiểm tra capability `stock.adjust`, khóa dòng `FOR UPDATE`, kiểm tra `on_hand + delta >= reserved` (trả `FAILED_PRECONDITION` / `ON_HAND_BELOW_RESERVED` nếu vi phạm), giữ biên `on_hand == reserved` hợp lệ và cách ly chéo tenant bằng RLS (kiểm chứng bởi `TestStockItem_ValidateAdjustment_EX03` và `TestStockAdjust_EX03_SafeAdjustmentAndBelowReservedDenied`).
+- **Điều chưa làm:** Chưa làm `EX-04`..`EX-06` (Playwright, dead-letter, audit log); giao diện web đã kiểm tra bằng `pnpm build` và chạy thực tế qua 4 màn hình.

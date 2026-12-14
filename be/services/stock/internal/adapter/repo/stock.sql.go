@@ -28,6 +28,33 @@ func (q *Queries) AddStockReserved(ctx context.Context, arg AddStockReservedPara
 	return err
 }
 
+const adjustStockOnHand = `-- name: AdjustStockOnHand :one
+UPDATE mini_stock.stock_items
+SET on_hand = on_hand + $2
+WHERE sku = $1
+RETURNING tenant_id, sku, name, unit_price, currency_code, on_hand, reserved
+`
+
+type AdjustStockOnHandParams struct {
+	Sku    string
+	OnHand int32
+}
+
+func (q *Queries) AdjustStockOnHand(ctx context.Context, arg AdjustStockOnHandParams) (MiniStockStockItem, error) {
+	row := q.db.QueryRow(ctx, adjustStockOnHand, arg.Sku, arg.OnHand)
+	var i MiniStockStockItem
+	err := row.Scan(
+		&i.TenantID,
+		&i.Sku,
+		&i.Name,
+		&i.UnitPrice,
+		&i.CurrencyCode,
+		&i.OnHand,
+		&i.Reserved,
+	)
+	return i, err
+}
+
 const getReservationByOrderIDForUpdate = `-- name: GetReservationByOrderIDForUpdate :one
 SELECT id, tenant_id, order_id, status, created_at
 FROM mini_stock.reservations
