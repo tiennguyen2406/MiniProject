@@ -58,7 +58,7 @@ func main() {
 	}
 
 	var wg sync.WaitGroup
-	startBackgroundWorkers(ctx, &wg, logger, relay, js, uc)
+	startBackgroundWorkers(ctx, &wg, relay, js, uc)
 
 	orderAddr := envOrDefault("ORDER_GRPC_ADDR", "127.0.0.1:19052")
 	lis, err := net.Listen("tcp", orderAddr)
@@ -132,7 +132,6 @@ func mustInitInfra(
 func startBackgroundWorkers(
 	ctx context.Context,
 	wg *sync.WaitGroup,
-	logger *slog.Logger,
 	relay *outbox.Relay,
 	js jetstream.JetStream,
 	uc *usecase.OrderUsecase,
@@ -141,13 +140,13 @@ func startBackgroundWorkers(
 	go func() {
 		defer wg.Done()
 		if err := relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Error("order relay stopped with error", "error", err)
+			slog.Error("order relay stopped with error", "error", err)
 		}
 	}()
 	go func() {
 		defer wg.Done()
 		if err := orderconsumer.Run(ctx, js, uc); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Error("order consumer stopped with error", "error", err)
+			slog.Error("order consumer stopped with error", "error", err)
 		}
 	}()
 }

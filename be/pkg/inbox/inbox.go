@@ -39,20 +39,21 @@ func ParseEnvelope(raw []byte) (outbox.Envelope, error) {
 	return env, nil
 }
 
+// RecordParams identifies an inbox deduplication entry.
+type RecordParams struct {
+	Schema   string
+	TenantID uuid.UUID
+	Consumer string
+	EventID  uuid.UUID
+}
+
 // TryRecord inserts an inbox deduplication row inside tx. It returns false if already processed.
-func TryRecord(
-	ctx context.Context,
-	tx pgx.Tx,
-	schema string,
-	tenantID uuid.UUID,
-	consumer string,
-	eventID uuid.UUID,
-) (bool, error) {
-	query, err := insertInboxQuery(schema)
+func TryRecord(ctx context.Context, tx pgx.Tx, p RecordParams) (bool, error) {
+	query, err := insertInboxQuery(p.Schema)
 	if err != nil {
 		return false, err
 	}
-	tag, err := tx.Exec(ctx, query, tenantID, consumer, eventID)
+	tag, err := tx.Exec(ctx, query, p.TenantID, p.Consumer, p.EventID)
 	if err != nil {
 		return false, fmt.Errorf("insert inbox row: %w", err)
 	}

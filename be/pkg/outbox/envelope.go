@@ -62,30 +62,33 @@ type ReservationFailedData struct {
 	ShortSKUs []string `json:"shortSkus"`
 }
 
+// EnvelopeInput carries the parameters needed to build a standard event envelope.
+type EnvelopeInput struct {
+	EventType     string
+	Source        string
+	TenantID      uuid.UUID
+	CorrelationID string
+	CausationID   *string
+	Data          any
+}
+
 // NewEnvelope builds a UUIDv7 Envelope and marshals it to JSON bytes.
-func NewEnvelope(
-	eventType string,
-	source string,
-	tenantID uuid.UUID,
-	correlationID string,
-	causationID *string,
-	data any,
-) (Envelope, []byte, error) {
+func NewEnvelope(in EnvelopeInput) (Envelope, []byte, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Envelope{}, nil, fmt.Errorf("generate event id: %w", err)
 	}
-	rawData, err := json.Marshal(data)
+	rawData, err := json.Marshal(in.Data)
 	if err != nil {
 		return Envelope{}, nil, fmt.Errorf("marshal event data: %w", err)
 	}
 	env := Envelope{
 		ID:            id,
-		Type:          eventType,
-		Source:        source,
-		TenantID:      tenantID,
-		CorrelationID: correlationID,
-		CausationID:   causationID,
+		Type:          in.EventType,
+		Source:        in.Source,
+		TenantID:      in.TenantID,
+		CorrelationID: in.CorrelationID,
+		CausationID:   in.CausationID,
 		OccurredAt:    time.Now().UTC(),
 		SchemaVersion: CurrentSchemaVersion,
 		Data:          rawData,

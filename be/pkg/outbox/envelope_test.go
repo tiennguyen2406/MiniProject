@@ -14,17 +14,16 @@ func TestEnvelopeJSONFormatAndNoMoney(t *testing.T) {
 	tenantID := uuid.MustParse("11111111-1111-1111-1111-111111111111")
 	orderID := "0192f0c4-7a1e-7c3a-9b1d-4f2e8a6c1d00"
 
-	env, raw, err := outbox.NewEnvelope(
-		outbox.EventOrderApproved,
-		"order",
-		tenantID,
-		orderID,
-		nil,
-		outbox.OrderApprovedData{
+	env, raw, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+		EventType:     outbox.EventOrderApproved,
+		Source:        "order",
+		TenantID:      tenantID,
+		CorrelationID: orderID,
+		Data: outbox.OrderApprovedData{
 			OrderID: orderID,
 			Lines:   []outbox.OrderLineItem{{SKU: "BAN-01", Quantity: 2}},
 		},
-	)
+	})
 	if err != nil {
 		t.Fatalf("NewEnvelope failed: %v", err)
 	}
@@ -74,7 +73,13 @@ func TestEnvelopePublisherConsumerContract(t *testing.T) {
 				{SKU: "DEN-01", Quantity: 1},
 			},
 		}
-		_, raw, err := outbox.NewEnvelope(outbox.EventOrderApproved, "order", tenantID, orderID, nil, pubData)
+		_, raw, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+			EventType:     outbox.EventOrderApproved,
+			Source:        "order",
+			TenantID:      tenantID,
+			CorrelationID: orderID,
+			Data:          pubData,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,10 +98,14 @@ func TestEnvelopePublisherConsumerContract(t *testing.T) {
 
 	t.Run("reservation.held", func(t *testing.T) {
 		resID := "0192f0c4-7a1e-7c3a-9b1d-4f2e8a6c1d99"
-		_, raw, err := outbox.NewEnvelope(
-			outbox.EventReservationHeld, "stock", tenantID, orderID, &cause,
-			outbox.ReservationHeldData{OrderID: orderID, ReservationID: resID},
-		)
+		_, raw, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+			EventType:     outbox.EventReservationHeld,
+			Source:        "stock",
+			TenantID:      tenantID,
+			CorrelationID: orderID,
+			CausationID:   &cause,
+			Data:          outbox.ReservationHeldData{OrderID: orderID, ReservationID: resID},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,10 +126,14 @@ func TestEnvelopePublisherConsumerContract(t *testing.T) {
 	})
 
 	t.Run("reservation.failed", func(t *testing.T) {
-		_, raw, err := outbox.NewEnvelope(
-			outbox.EventReservationFailed, "stock", tenantID, orderID, &cause,
-			outbox.ReservationFailedData{OrderID: orderID, ShortSKUs: []string{"DEN-01"}},
-		)
+		_, raw, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+			EventType:     outbox.EventReservationFailed,
+			Source:        "stock",
+			TenantID:      tenantID,
+			CorrelationID: orderID,
+			CausationID:   &cause,
+			Data:          outbox.ReservationFailedData{OrderID: orderID, ShortSKUs: []string{"DEN-01"}},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

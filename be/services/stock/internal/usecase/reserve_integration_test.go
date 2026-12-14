@@ -32,17 +32,16 @@ func TestReserve_AC07_DuplicateOrderApprovedEvent(t *testing.T) {
 	uc := usecase.NewStockUsecase(appPool)
 
 	orderID := uuid.NewString()
-	env, _, err := outbox.NewEnvelope(
-		outbox.EventOrderApproved,
-		"order",
-		tenantAUUID,
-		orderID,
-		nil,
-		outbox.OrderApprovedData{
+	env, _, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+		EventType:     outbox.EventOrderApproved,
+		Source:        "order",
+		TenantID:      tenantAUUID,
+		CorrelationID: orderID,
+		Data: outbox.OrderApprovedData{
 			OrderID: orderID,
 			Lines:   []outbox.OrderLineItem{{SKU: "BAN-01", Quantity: 2}},
 		},
-	)
+	})
 	if err != nil {
 		t.Fatalf("NewEnvelope: %v", err)
 	}
@@ -165,17 +164,16 @@ func resetDEN01State(t *testing.T, ctx context.Context, adminPool *pgxpool.Pool)
 func mustApprovedEnvelope(t *testing.T, sku string, qty int32) outbox.Envelope {
 	t.Helper()
 	orderID := uuid.NewString()
-	env, _, err := outbox.NewEnvelope(
-		outbox.EventOrderApproved,
-		"order",
-		tenantAUUID,
-		orderID,
-		nil,
-		outbox.OrderApprovedData{
+	env, _, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+		EventType:     outbox.EventOrderApproved,
+		Source:        "order",
+		TenantID:      tenantAUUID,
+		CorrelationID: orderID,
+		Data: outbox.OrderApprovedData{
 			OrderID: orderID,
 			Lines:   []outbox.OrderLineItem{{SKU: sku, Quantity: qty}},
 		},
-	)
+	})
 	if err != nil {
 		t.Fatalf("NewEnvelope: %v", err)
 	}

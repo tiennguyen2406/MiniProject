@@ -3,6 +3,7 @@ package internal
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -245,7 +246,9 @@ func mapGRPCCodeToHTTP(code codes.Code) int {
 func writeJSON(w http.ResponseWriter, statusCode int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(statusCode)
-	_ = json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Error("encode JSON response failed", "error", err)
+	}
 }
 
 func writeErrorJSON(w http.ResponseWriter, statusCode int, code, message string) {

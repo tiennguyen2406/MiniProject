@@ -96,31 +96,34 @@ func ValidateLineInputs(inputs []LineInput) ([]LineInput, error) {
 	return clean, nil
 }
 
+// NewOrderParams holds all inputs required to construct a new Order.
+type NewOrderParams struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Code      string
+	CreatedBy string
+	Inputs    []LineInput
+	Prices    map[string]money.Money
+	Now       time.Time
+}
+
 // NewOrder builds a PENDING_APPROVAL order and computes exact line and total amounts from stock prices.
-func NewOrder(
-	id uuid.UUID,
-	tenantID uuid.UUID,
-	code string,
-	createdBy string,
-	inputs []LineInput,
-	prices map[string]money.Money,
-	now time.Time,
-) (*Order, error) {
-	cleanInputs, err := ValidateLineInputs(inputs)
+func NewOrder(p NewOrderParams) (*Order, error) {
+	cleanInputs, err := ValidateLineInputs(p.Inputs)
 	if err != nil {
 		return nil, err
 	}
-	lines, total, err := buildPricedLines(cleanInputs, prices)
+	lines, total, err := buildPricedLines(cleanInputs, p.Prices)
 	if err != nil {
 		return nil, err
 	}
-	utcNow := now.UTC()
+	utcNow := p.Now.UTC()
 	return &Order{
-		ID:          id,
-		TenantID:    tenantID,
-		Code:        code,
+		ID:          p.ID,
+		TenantID:    p.TenantID,
+		Code:        p.Code,
 		Status:      StatusPendingApproval,
-		CreatedBy:   createdBy,
+		CreatedBy:   p.CreatedBy,
 		TotalAmount: total,
 		Lines:       lines,
 		CreatedAt:   utcNow,

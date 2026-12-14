@@ -44,7 +44,7 @@ func main() {
 	}
 
 	var wg sync.WaitGroup
-	startBackgroundWorkers(ctx, &wg, logger, relay, js, uc)
+	startBackgroundWorkers(ctx, &wg, relay, js, uc)
 
 	addr := envOrDefault("STOCK_GRPC_ADDR", "127.0.0.1:19051")
 	lis, err := net.Listen("tcp", addr)
@@ -118,7 +118,6 @@ func mustInitInfra(
 func startBackgroundWorkers(
 	ctx context.Context,
 	wg *sync.WaitGroup,
-	logger *slog.Logger,
 	relay *outbox.Relay,
 	js jetstream.JetStream,
 	uc *usecase.StockUsecase,
@@ -127,13 +126,13 @@ func startBackgroundWorkers(
 	go func() {
 		defer wg.Done()
 		if err := relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Error("stock relay stopped with error", "error", err)
+			slog.Error("stock relay stopped with error", "error", err)
 		}
 	}()
 	go func() {
 		defer wg.Done()
 		if err := stockconsumer.Run(ctx, js, uc); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Error("stock consumer stopped with error", "error", err)
+			slog.Error("stock consumer stopped with error", "error", err)
 		}
 	}()
 }

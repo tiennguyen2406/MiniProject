@@ -11,17 +11,16 @@ import (
 
 func TestParseEnvelope(t *testing.T) {
 	tenantID := uuid.MustParse("11111111-1111-1111-1111-111111111111")
-	_, validRaw, err := outbox.NewEnvelope(
-		outbox.EventOrderApproved,
-		"order",
-		tenantID,
-		"order-1",
-		nil,
-		outbox.OrderApprovedData{
+	_, validRaw, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+		EventType:     outbox.EventOrderApproved,
+		Source:        "order",
+		TenantID:      tenantID,
+		CorrelationID: "order-1",
+		Data: outbox.OrderApprovedData{
 			OrderID: "order-1",
 			Lines:   []outbox.OrderLineItem{{SKU: "BAN-01", Quantity: 1}},
 		},
-	)
+	})
 	if err != nil {
 		t.Fatalf("NewEnvelope: %v", err)
 	}

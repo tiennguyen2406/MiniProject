@@ -58,7 +58,9 @@ func main() {
 		logger.Info("shutting down BFF HTTP server")
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shutCtx)
+		if err := srv.Shutdown(shutCtx); err != nil {
+			logger.Error("BFF shutdown failed", "error", err)
+		}
 	}()
 
 	logger.Info("BFF HTTP server listening", "addr", httpAddr, "stock", stockAddr, "order", orderAddr)

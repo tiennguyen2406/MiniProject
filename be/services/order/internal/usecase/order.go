@@ -100,7 +100,6 @@ func (u *OrderUsecase) CreateOrder(
 			result = existing
 			return nil
 		}
-
 		order, err := u.buildAndPersistOrder(ctx, store, id, cleanInputs, prices)
 		if err != nil {
 			return err
@@ -112,23 +111,28 @@ func (u *OrderUsecase) CreateOrder(
 		return nil
 	})
 	if errors.Is(err, domain.ErrIdempotencyConflict) {
-		var existing *domain.Order
-		retryErr := u.txm.InTx(ctx, func(store OrderStore) error {
-			var getErr error
-			existing, getErr = store.GetOrderByIdempotencyKey(ctx, id.UserID, idempotencyKey)
-			return getErr
-		})
-		if retryErr != nil {
-			return nil, retryErr
-		}
-		if existing != nil {
-			return existing, nil
-		}
+		return u.lookupIdempotentOrder(ctx, id.UserID, idempotencyKey)
 	}
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+func (u *OrderUsecase) lookupIdempotentOrder(ctx context.Context, userID string, key uuid.UUID) (*domain.Order, error) {
+	var existing *domain.Order
+	err := u.txm.InTx(ctx, func(store OrderStore) error {
+		var getErr error
+		existing, getErr = store.GetOrderByIdempotencyKey(ctx, userID, key)
+		return getErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, domain.ErrNotFound
+	}
+	return existing, nil
 }
 
 func (u *OrderUsecase) buildAndPersistOrder(
@@ -146,7 +150,15 @@ func (u *OrderUsecase) buildAndPersistOrder(
 	if err != nil {
 		return nil, fmt.Errorf("generate order id: %w", err)
 	}
-	order, err := domain.NewOrder(orderID, id.TenantID, code, id.UserID, inputs, prices, u.nowFn())
+	order, err := domain.NewOrder(domain.NewOrderParams{
+		ID:        orderID,
+		TenantID:  id.TenantID,
+		Code:      code,
+		CreatedBy: id.UserID,
+		Inputs:    inputs,
+		Prices:    prices,
+		Now:       u.nowFn(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -242,14 +254,13 @@ func emitOrderApprovedOutbox(ctx context.Context, store OrderStore, order *domai
 	for _, l := range order.Lines {
 		lines = append(lines, outbox.OrderLineItem{SKU: l.SKU, Quantity: l.Quantity})
 	}
-	env, payload, err := outbox.NewEnvelope(
-		outbox.EventOrderApproved,
-		eventSource,
-		order.TenantID,
-		order.ID.String(),
-		nil,
-		outbox.OrderApprovedData{OrderID: order.ID.String(), Lines: lines},
-	)
+	env, payload, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+		EventType:     outbox.EventOrderApproved,
+		Source:        eventSource,
+		TenantID:      order.TenantID,
+		CorrelationID: order.ID.String(),
+		Data:          outbox.OrderApprovedData{OrderID: order.ID.String(), Lines: lines},
+	})
 	if err != nil {
 		return fmt.Errorf("build order.approved envelope: %w", err)
 	}

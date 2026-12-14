@@ -123,20 +123,28 @@ func reserveOrEmitFailure(
 
 	causeID := env.ID.String()
 	if shortSKUs := domain.CheckAvailability(items, lines); len(shortSKUs) > 0 {
-		return emitStockOutbox(
-			ctx, q, outbox.EventReservationFailed, env.TenantID, orderID.String(), &causeID,
-			outbox.ReservationFailedData{OrderID: orderID.String(), ShortSKUs: shortSKUs},
-		)
+		return emitStockOutbox(ctx, q, outbox.EnvelopeInput{
+			EventType:     outbox.EventReservationFailed,
+			Source:        eventSource,
+			TenantID:      env.TenantID,
+			CorrelationID: orderID.String(),
+			CausationID:   &causeID,
+			Data:          outbox.ReservationFailedData{OrderID: orderID.String(), ShortSKUs: shortSKUs},
+		})
 	}
 
 	resID, err := persistReservation(ctx, q, env.TenantID, orderID, lines)
 	if err != nil {
 		return err
 	}
-	return emitStockOutbox(
-		ctx, q, outbox.EventReservationHeld, env.TenantID, orderID.String(), &causeID,
-		outbox.ReservationHeldData{OrderID: orderID.String(), ReservationID: resID.String()},
-	)
+	return emitStockOutbox(ctx, q, outbox.EnvelopeInput{
+		EventType:     outbox.EventReservationHeld,
+		Source:        eventSource,
+		TenantID:      env.TenantID,
+		CorrelationID: orderID.String(),
+		CausationID:   &causeID,
+		Data:          outbox.ReservationHeldData{OrderID: orderID.String(), ReservationID: resID.String()},
+	})
 }
 
 func persistReservation(
@@ -179,18 +187,10 @@ func persistReservation(
 	return resID, nil
 }
 
-func emitStockOutbox(
-	ctx context.Context,
-	q *repo.Queries,
-	eventType string,
-	tenantID uuid.UUID,
-	corrID string,
-	causeID *string,
-	data any,
-) error {
-	env, payload, err := outbox.NewEnvelope(eventType, eventSource, tenantID, corrID, causeID, data)
+func emitStockOutbox(ctx context.Context, q *repo.Queries, in outbox.EnvelopeInput) error {
+	env, payload, err := outbox.NewEnvelope(in)
 	if err != nil {
-		return fmt.Errorf("build stock event %s: %w", eventType, err)
+		return fmt.Errorf("build stock event %s: %w", in.EventType, err)
 	}
 	if err := q.InsertOutbox(ctx, repo.InsertOutboxParams{
 		ID:        env.ID,
@@ -199,7 +199,7 @@ func emitStockOutbox(
 		Payload:   payload,
 		CreatedAt: env.OccurredAt.UTC(),
 	}); err != nil {
-		return fmt.Errorf("insert stock outbox %s: %w", eventType, err)
+		return fmt.Errorf("insert stock outbox %s: %w", in.EventType, err)
 	}
 	return nil
 }
