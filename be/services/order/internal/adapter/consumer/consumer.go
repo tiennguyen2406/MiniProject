@@ -18,7 +18,7 @@ const (
 )
 
 // Run consumes reservation held/failed events from JetStream until ctx is cancelled.
-func Run(ctx context.Context, js jetstream.JetStream, uc *usecase.OrderUsecase) error {
+func Run(ctx context.Context, js jetstream.JetStream, uc *usecase.OrderUsecase, dl inbox.DeadLetterWriter) error {
 	cfg := inbox.ConsumerConfig{
 		StreamName:  outbox.StreamName,
 		DurableName: DurableName,
@@ -26,6 +26,8 @@ func Run(ctx context.Context, js jetstream.JetStream, uc *usecase.OrderUsecase) 
 			outbox.EventReservationHeld,
 			outbox.EventReservationFailed,
 		},
+		MaxDeliver: inbox.DefaultMaxDeliver,
+		DeadLetter: dl,
 	}
 	return inbox.RunConsumer(ctx, js, cfg, func(hCtx context.Context, env outbox.Envelope) error {
 		switch env.Type {

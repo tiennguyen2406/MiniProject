@@ -17,6 +17,7 @@ import (
 	orderv1 "github.com/tiennguyen2406/MiniProject/gen/go/mini/order/v1"
 	stockv1 "github.com/tiennguyen2406/MiniProject/gen/go/mini/stock/v1"
 	"github.com/tiennguyen2406/MiniProject/pkg/db"
+	"github.com/tiennguyen2406/MiniProject/pkg/inbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/outbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/tenant"
 	orderconsumer "github.com/tiennguyen2406/MiniProject/services/order/internal/adapter/consumer"
@@ -51,14 +52,8 @@ func main() {
 		repo.NewPgTxManager(appPool),
 		ordergrpc.NewGRPCStockClient(stockv1.NewStockServiceClient(stockConn)),
 	)
-	relay, err := outbox.NewRelay(relayPool, js, outbox.SchemaOrder, outbox.DefaultPollInterval)
-	if err != nil {
-		logger.Error("failed to create order outbox relay", "error", err)
-		os.Exit(1)
-	}
-
 	var wg sync.WaitGroup
-	startBackgroundWorkers(ctx, &wg, relay, js, uc)
+	startBackgroundWorkers(ctx, &wg, mustBuildWorkerDeps(appPool, relayPool, js, uc, logger))
 
 	orderAddr := envOrDefault("ORDER_GRPC_ADDR", "127.0.0.1:19052")
 	lis, err := net.Listen("tcp", orderAddr)
@@ -129,20 +124,41 @@ func mustInitInfra(
 	return appPool, relayPool, js, nc
 }
 
-func startBackgroundWorkers(
-	ctx context.Context,
-	wg *sync.WaitGroup,
-	relay *outbox.Relay,
+type workerDeps struct {
+	relay *outbox.Relay
+	js    jetstream.JetStream
+	uc    *usecase.OrderUsecase
+	dl    inbox.DeadLetterWriter
+}
+
+func mustBuildWorkerDeps(
+	appPool *pgxpool.Pool,
+	relayPool *pgxpool.Pool,
 	js jetstream.JetStream,
 	uc *usecase.OrderUsecase,
-) {
+	logger *slog.Logger,
+) workerDeps {
+	relay, err := outbox.NewRelay(relayPool, js, outbox.SchemaOrder, outbox.DefaultPollInterval)
+	if err != nil {
+		logger.Error("failed to create order outbox relay", "error", err)
+		os.Exit(1)
+	}
+	dl, err := inbox.NewPgDeadLetterWriter(appPool, outbox.SchemaOrder)
+	if err != nil {
+		logger.Error("failed to create order dead letter writer", "error", err)
+		os.Exit(1)
+	}
+	return workerDeps{relay: relay, js: js, uc: uc, dl: dl}
+}
+
+func startBackgroundWorkers(ctx context.Context, wg *sync.WaitGroup, d workerDeps) {
 	if envOrDefault("OUTBOX_RELAY_ENABLED", "true") == "false" {
 		slog.Info("order outbox relay disabled by OUTBOX_RELAY_ENABLED=false")
 	} else {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			if err := d.relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				slog.Error("order relay stopped with error", "error", err)
 			}
 		}()
@@ -150,7 +166,7 @@ func startBackgroundWorkers(
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		if err := orderconsumer.Run(ctx, js, uc); err != nil && !errors.Is(err, context.Canceled) {
+		if err := orderconsumer.Run(ctx, d.js, d.uc, d.dl); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("order consumer stopped with error", "error", err)
 		}
 	}()

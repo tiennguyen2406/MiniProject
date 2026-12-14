@@ -16,6 +16,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	stockv1 "github.com/tiennguyen2406/MiniProject/gen/go/mini/stock/v1"
 	"github.com/tiennguyen2406/MiniProject/pkg/db"
+	"github.com/tiennguyen2406/MiniProject/pkg/inbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/outbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/tenant"
 	stockconsumer "github.com/tiennguyen2406/MiniProject/services/stock/internal/adapter/consumer"
@@ -42,9 +43,14 @@ func main() {
 		logger.Error("failed to create stock outbox relay", "error", err)
 		os.Exit(1)
 	}
+	dl, err := inbox.NewPgDeadLetterWriter(appPool, outbox.SchemaStock)
+	if err != nil {
+		logger.Error("failed to create stock dead letter writer", "error", err)
+		os.Exit(1)
+	}
 
 	var wg sync.WaitGroup
-	startBackgroundWorkers(ctx, &wg, relay, js, uc)
+	startBackgroundWorkers(ctx, &wg, workerDeps{relay: relay, js: js, uc: uc, dl: dl})
 
 	addr := envOrDefault("STOCK_GRPC_ADDR", "127.0.0.1:19051")
 	lis, err := net.Listen("tcp", addr)
@@ -115,23 +121,24 @@ func mustInitInfra(
 	return appPool, relayPool, js, nc
 }
 
-func startBackgroundWorkers(
-	ctx context.Context,
-	wg *sync.WaitGroup,
-	relay *outbox.Relay,
-	js jetstream.JetStream,
-	uc *usecase.StockUsecase,
-) {
+type workerDeps struct {
+	relay *outbox.Relay
+	js    jetstream.JetStream
+	uc    *usecase.StockUsecase
+	dl    inbox.DeadLetterWriter
+}
+
+func startBackgroundWorkers(ctx context.Context, wg *sync.WaitGroup, d workerDeps) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		if err := relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := d.relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("stock relay stopped with error", "error", err)
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		if err := stockconsumer.Run(ctx, js, uc); err != nil && !errors.Is(err, context.Canceled) {
+		if err := stockconsumer.Run(ctx, d.js, d.uc, d.dl); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("stock consumer stopped with error", "error", err)
 		}
 	}()

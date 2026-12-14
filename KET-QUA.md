@@ -56,6 +56,10 @@ go test -v -tags integration -count=1 ./...
 ```
 Phần cuối kết quả thật:
 ```text
+=== RUN   TestConsumer_EX05_Retries5TimesThenWritesDeadLetter
+--- PASS: TestConsumer_EX05_Retries5TimesThenWritesDeadLetter (0.68s)
+PASS
+ok  	github.com/tiennguyen2406/MiniProject/pkg/inbox	0.700s
 === RUN   TestOrderRLS_AC04_CrossTenantGetOrder
 --- PASS: TestOrderRLS_AC04_CrossTenantGetOrder (0.52s)
 === RUN   TestCreateOrder_AC10_IdempotencyConcurrent
@@ -146,4 +150,5 @@ Sau đó đã khôi phục `FOR UPDATE`, sinh lại `sqlc` và chạy lại `go 
   - **EX-02 (Tắt relay, duyệt đơn, bật lại relay):** Đạt — khi đặt `OUTBOX_RELAY_ENABLED=false` ở service đơn, duyệt đơn xong đơn vẫn ở `APPROVED`, kho chưa giữ hàng và `mini_order.outbox` còn `1` dòng chưa phát (`published_at IS NULL`); sau khi bật lại relay (`OUTBOX_RELAY_ENABLED=true`), sự kiện tự động được phát tới kho và đơn chuyển sang `RESERVED` (kiểm chứng bởi `TestSaga_EX02_RelayOffApproveThenRelayOnReserved`).
   - **EX-03 (Thủ kho điều chỉnh tồn, không được làm `on_hand < reserved`):** Đạt — bổ sung RPC `AdjustStock` và endpoint BFF `POST /api/stock-items/{sku}/adjust` kiểm tra capability `stock.adjust`, khóa dòng `FOR UPDATE`, kiểm tra `on_hand + delta >= reserved` (trả `FAILED_PRECONDITION` / `ON_HAND_BELOW_RESERVED` nếu vi phạm), giữ biên `on_hand == reserved` hợp lệ và cách ly chéo tenant bằng RLS (kiểm chứng bởi `TestStockItem_ValidateAdjustment_EX03` và `TestStockAdjust_EX03_SafeAdjustmentAndBelowReservedDenied`).
   - **EX-04 (Test E2E giao diện bằng Playwright):** Đạt — bộ kịch bản Chromium trong `fe/e2e/order-flow.spec.ts` chạy qua toàn bộ stack thật kiểm chứng 3 luồng: `an` tạo đơn → `chi` duyệt (`RESERVED`) → hủy đơn (`CANCELLED`), `dung` xem đơn Công ty A bị `NOT_FOUND`, `binh` không thể tự duyệt & từ chối ngắn/đủ ký tự (`3 passed` trong `15.2s`).
-- **Điều chưa làm:** Chưa làm `EX-05`..`EX-06` (dead-letter, audit log).
+  - **EX-05 (Thử lại tối đa 5 lần khi consumer lỗi tạm rồi ghi `dead_letter`):** Đạt — cấu hình JetStream `MaxDeliver = 5`, consumer gọi `NakWithDelay` ở 4 lần lỗi tạm đầu và ở lần thứ 5 tự động ghi bản ghi vào `<schema>.dead_letter` (có `ENABLE/FORCE ROW LEVEL SECURITY`, quyền `SELECT/INSERT` cho `mini_app`) rồi `Term()` (kiểm chứng bởi `TestConsumer_EX05_Retries5TimesThenWritesDeadLetter`).
+- **Điều chưa làm:** Chưa làm `EX-06` (audit log).

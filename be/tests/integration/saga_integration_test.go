@@ -293,8 +293,10 @@ func setupSagaTestDB(t *testing.T, ctx context.Context, beRoot string) (string, 
 		filepath.Join(beRoot, "services", "stock", "migrations", "00001_init_stock.sql"),
 		filepath.Join(beRoot, "services", "stock", "migrations", "00002_seed_stock.sql"),
 		filepath.Join(beRoot, "services", "stock", "migrations", "00003_add_released_reservation_status.sql"),
+		filepath.Join(beRoot, "services", "stock", "migrations", "00004_add_dead_letter.sql"),
 		filepath.Join(beRoot, "services", "order", "migrations", "00001_init_order.sql"),
 		filepath.Join(beRoot, "services", "order", "migrations", "00002_add_cancelled_status.sql"),
+		filepath.Join(beRoot, "services", "order", "migrations", "00003_add_dead_letter.sql"),
 	}
 	for _, m := range migrations {
 		if _, err := testAdminPool.Exec(ctx, extractGooseUp(t, m)); err != nil {
