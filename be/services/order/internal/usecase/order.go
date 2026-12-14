@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -103,6 +104,20 @@ func (u *OrderUsecase) CreateOrder(
 		result = order
 		return nil
 	})
+	if errors.Is(err, domain.ErrIdempotencyConflict) {
+		var existing *domain.Order
+		retryErr := u.txm.InTx(ctx, func(store OrderStore) error {
+			var getErr error
+			existing, getErr = store.GetOrderByIdempotencyKey(ctx, id.UserID, idempotencyKey)
+			return getErr
+		})
+		if retryErr != nil {
+			return nil, retryErr
+		}
+		if existing != nil {
+			return existing, nil
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

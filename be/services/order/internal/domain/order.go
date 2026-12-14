@@ -37,6 +37,8 @@ var (
 	ErrForbidden             = errors.New("missing required capability")
 	ErrNotFound              = errors.New("order not found")
 	ErrMissingIdempotencyKey = errors.New("missing idempotency key")
+	ErrIdempotencyConflict   = errors.New("idempotency key already claimed concurrently")
+	ErrStockItemNotFound     = errors.New("stock item not found")
 	ErrMoneyOverflow         = errors.New("order monetary total overflows NUMERIC(18,2)")
 )
 
