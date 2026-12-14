@@ -23,6 +23,8 @@ coverage.*
 fe/node_modules/
 fe/.next/
 fe/out/
+fe/test-results/
+fe/playwright-report/
 
 # IDE & OS
 .idea/

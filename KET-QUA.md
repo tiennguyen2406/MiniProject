@@ -107,6 +107,21 @@ Route (app)
 └ ƒ /orders/new
 ```
 
+### 2.5 Test E2E giao diện bằng Playwright (`fe/`)
+```powershell
+pnpm test:e2e
+```
+Kết quả thật khi chạy với toàn bộ stack (`stock`, `order`, `bff`, `web`, PostgreSQL & NATS JetStream):
+```text
+Running 3 tests using 1 worker
+
+  ok 1 [chromium] › e2e\order-flow.spec.ts:27:3 › NEO Mini E2E › AC-01, AC-02, AC-05, EX-01: an tao don -> chi duyet RESERVED -> huy don RELEASED (10.2s)
+  ok 2 [chromium] › e2e\order-flow.spec.ts:48:3 › NEO Mini E2E › AC-04: dung (Cong ty B) xem don cua an (Cong ty A) bi NOT_FOUND (2.0s)
+  ok 3 [chromium] › e2e\order-flow.spec.ts:62:3 › NEO Mini E2E › AC-03, AC-11: binh khong duoc tu duyet; chi tu choi ngan bi chan, du ky tu thanh cong (2.4s)
+
+  3 passed (15.2s)
+```
+
 ## 3. Kết quả lần chạy đỏ đối chứng âm AC-08
 
 Khi tạm bỏ `FOR UPDATE` ở truy vấn `LockStockItemsBySKUs` (`be/services/stock/queries/stock.sql`), sinh lại `sqlc` và chạy:
@@ -130,4 +145,5 @@ Sau đó đã khôi phục `FOR UPDATE`, sinh lại `sqlc` và chạy lại `go 
   - **EX-01 (Hủy đơn đã giữ hàng — bước bù trừ):** Đạt — khi hủy đơn `RESERVED`, service đơn chuyển `CANCELLED` và phát `mini.ord.order.cancelled`; service kho nhận sự kiện qua inbox, khóa dòng theo `sku` và nhả lại số lượng `reserved` (kiểm chứng bởi `TestCancel_EX01_ReservedOrderCancelledAndInvalidFromPending` và `TestSaga_EX01_CancelReservedOrderReleasesStock`).
   - **EX-02 (Tắt relay, duyệt đơn, bật lại relay):** Đạt — khi đặt `OUTBOX_RELAY_ENABLED=false` ở service đơn, duyệt đơn xong đơn vẫn ở `APPROVED`, kho chưa giữ hàng và `mini_order.outbox` còn `1` dòng chưa phát (`published_at IS NULL`); sau khi bật lại relay (`OUTBOX_RELAY_ENABLED=true`), sự kiện tự động được phát tới kho và đơn chuyển sang `RESERVED` (kiểm chứng bởi `TestSaga_EX02_RelayOffApproveThenRelayOnReserved`).
   - **EX-03 (Thủ kho điều chỉnh tồn, không được làm `on_hand < reserved`):** Đạt — bổ sung RPC `AdjustStock` và endpoint BFF `POST /api/stock-items/{sku}/adjust` kiểm tra capability `stock.adjust`, khóa dòng `FOR UPDATE`, kiểm tra `on_hand + delta >= reserved` (trả `FAILED_PRECONDITION` / `ON_HAND_BELOW_RESERVED` nếu vi phạm), giữ biên `on_hand == reserved` hợp lệ và cách ly chéo tenant bằng RLS (kiểm chứng bởi `TestStockItem_ValidateAdjustment_EX03` và `TestStockAdjust_EX03_SafeAdjustmentAndBelowReservedDenied`).
-- **Điều chưa làm:** Chưa làm `EX-04`..`EX-06` (Playwright, dead-letter, audit log); giao diện web đã kiểm tra bằng `pnpm build` và chạy thực tế qua 4 màn hình.
+  - **EX-04 (Test E2E giao diện bằng Playwright):** Đạt — bộ kịch bản Chromium trong `fe/e2e/order-flow.spec.ts` chạy qua toàn bộ stack thật kiểm chứng 3 luồng: `an` tạo đơn → `chi` duyệt (`RESERVED`) → hủy đơn (`CANCELLED`), `dung` xem đơn Công ty A bị `NOT_FOUND`, `binh` không thể tự duyệt & từ chối ngắn/đủ ký tự (`3 passed` trong `15.2s`).
+- **Điều chưa làm:** Chưa làm `EX-05`..`EX-06` (dead-letter, audit log).
