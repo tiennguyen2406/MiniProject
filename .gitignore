@@ -30,3 +30,6 @@ fe/out/
 .DS_Store
 Thumbs.db
 *.log
+
+# Local docs (keep on machine only)
+docs/
