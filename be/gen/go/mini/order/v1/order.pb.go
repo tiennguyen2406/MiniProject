@@ -31,6 +31,7 @@ const (
 	OrderStatus_ORDER_STATUS_RESERVED         OrderStatus = 3
 	OrderStatus_ORDER_STATUS_OUT_OF_STOCK     OrderStatus = 4
 	OrderStatus_ORDER_STATUS_REJECTED         OrderStatus = 5
+	OrderStatus_ORDER_STATUS_CANCELLED        OrderStatus = 6
 )
 
 // Enum value maps for OrderStatus.
@@ -42,6 +43,7 @@ var (
 		3: "ORDER_STATUS_RESERVED",
 		4: "ORDER_STATUS_OUT_OF_STOCK",
 		5: "ORDER_STATUS_REJECTED",
+		6: "ORDER_STATUS_CANCELLED",
 	}
 	OrderStatus_value = map[string]int32{
 		"ORDER_STATUS_UNSPECIFIED":      0,
@@ -50,6 +52,7 @@ var (
 		"ORDER_STATUS_RESERVED":         3,
 		"ORDER_STATUS_OUT_OF_STOCK":     4,
 		"ORDER_STATUS_REJECTED":         5,
+		"ORDER_STATUS_CANCELLED":        6,
 	}
 )
 
@@ -826,6 +829,94 @@ func (x *RejectOrderResponse) GetOrder() *Order {
 	return nil
 }
 
+type CancelOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelOrderRequest) Reset() {
+	*x = CancelOrderRequest{}
+	mi := &file_mini_order_v1_order_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelOrderRequest) ProtoMessage() {}
+
+func (x *CancelOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mini_order_v1_order_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelOrderRequest.ProtoReflect.Descriptor instead.
+func (*CancelOrderRequest) Descriptor() ([]byte, []int) {
+	return file_mini_order_v1_order_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CancelOrderRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type CancelOrderResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Order         *Order                 `protobuf:"bytes,1,opt,name=order,proto3" json:"order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelOrderResponse) Reset() {
+	*x = CancelOrderResponse{}
+	mi := &file_mini_order_v1_order_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelOrderResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelOrderResponse) ProtoMessage() {}
+
+func (x *CancelOrderResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mini_order_v1_order_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelOrderResponse.ProtoReflect.Descriptor instead.
+func (*CancelOrderResponse) Descriptor() ([]byte, []int) {
+	return file_mini_order_v1_order_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *CancelOrderResponse) GetOrder() *Order {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
 var File_mini_order_v1_order_proto protoreflect.FileDescriptor
 
 const file_mini_order_v1_order_proto_rawDesc = "" +
@@ -881,21 +972,27 @@ const file_mini_order_v1_order_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"A\n" +
 	"\x13RejectOrderResponse\x12*\n" +
-	"\x05order\x18\x01 \x01(\v2\x14.mini.order.v1.OrderR\x05order*\xbe\x01\n" +
+	"\x05order\x18\x01 \x01(\v2\x14.mini.order.v1.OrderR\x05order\"$\n" +
+	"\x12CancelOrderRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"A\n" +
+	"\x13CancelOrderResponse\x12*\n" +
+	"\x05order\x18\x01 \x01(\v2\x14.mini.order.v1.OrderR\x05order*\xda\x01\n" +
 	"\vOrderStatus\x12\x1c\n" +
 	"\x18ORDER_STATUS_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dORDER_STATUS_PENDING_APPROVAL\x10\x01\x12\x19\n" +
 	"\x15ORDER_STATUS_APPROVED\x10\x02\x12\x19\n" +
 	"\x15ORDER_STATUS_RESERVED\x10\x03\x12\x1d\n" +
 	"\x19ORDER_STATUS_OUT_OF_STOCK\x10\x04\x12\x19\n" +
-	"\x15ORDER_STATUS_REJECTED\x10\x052\xb3\x03\n" +
+	"\x15ORDER_STATUS_REJECTED\x10\x05\x12\x1a\n" +
+	"\x16ORDER_STATUS_CANCELLED\x10\x062\x89\x04\n" +
 	"\fOrderService\x12T\n" +
 	"\vCreateOrder\x12!.mini.order.v1.CreateOrderRequest\x1a\".mini.order.v1.CreateOrderResponse\x12K\n" +
 	"\bGetOrder\x12\x1e.mini.order.v1.GetOrderRequest\x1a\x1f.mini.order.v1.GetOrderResponse\x12Q\n" +
 	"\n" +
 	"ListOrders\x12 .mini.order.v1.ListOrdersRequest\x1a!.mini.order.v1.ListOrdersResponse\x12W\n" +
 	"\fApproveOrder\x12\".mini.order.v1.ApproveOrderRequest\x1a#.mini.order.v1.ApproveOrderResponse\x12T\n" +
-	"\vRejectOrder\x12!.mini.order.v1.RejectOrderRequest\x1a\".mini.order.v1.RejectOrderResponseB\xb9\x01\n" +
+	"\vRejectOrder\x12!.mini.order.v1.RejectOrderRequest\x1a\".mini.order.v1.RejectOrderResponse\x12T\n" +
+	"\vCancelOrder\x12!.mini.order.v1.CancelOrderRequest\x1a\".mini.order.v1.CancelOrderResponseB\xb9\x01\n" +
 	"\x11com.mini.order.v1B\n" +
 	"OrderProtoP\x01ZBgithub.com/tiennguyen2406/MiniProject/gen/go/mini/order/v1;orderv1\xa2\x02\x03MOX\xaa\x02\rMini.Order.V1\xca\x02\rMini\\Order\\V1\xe2\x02\x19Mini\\Order\\V1\\GPBMetadata\xea\x02\x0fMini::Order::V1b\x06proto3"
 
@@ -912,7 +1009,7 @@ func file_mini_order_v1_order_proto_rawDescGZIP() []byte {
 }
 
 var file_mini_order_v1_order_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_mini_order_v1_order_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_mini_order_v1_order_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_mini_order_v1_order_proto_goTypes = []any{
 	(OrderStatus)(0),              // 0: mini.order.v1.OrderStatus
 	(*Money)(nil),                 // 1: mini.order.v1.Money
@@ -929,7 +1026,9 @@ var file_mini_order_v1_order_proto_goTypes = []any{
 	(*ApproveOrderResponse)(nil),  // 12: mini.order.v1.ApproveOrderResponse
 	(*RejectOrderRequest)(nil),    // 13: mini.order.v1.RejectOrderRequest
 	(*RejectOrderResponse)(nil),   // 14: mini.order.v1.RejectOrderResponse
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(*CancelOrderRequest)(nil),    // 15: mini.order.v1.CancelOrderRequest
+	(*CancelOrderResponse)(nil),   // 16: mini.order.v1.CancelOrderResponse
+	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
 }
 var file_mini_order_v1_order_proto_depIdxs = []int32{
 	1,  // 0: mini.order.v1.OrderLine.unit_price:type_name -> mini.order.v1.Money
@@ -937,29 +1036,32 @@ var file_mini_order_v1_order_proto_depIdxs = []int32{
 	0,  // 2: mini.order.v1.Order.status:type_name -> mini.order.v1.OrderStatus
 	1,  // 3: mini.order.v1.Order.total_amount:type_name -> mini.order.v1.Money
 	3,  // 4: mini.order.v1.Order.lines:type_name -> mini.order.v1.OrderLine
-	15, // 5: mini.order.v1.Order.created_at:type_name -> google.protobuf.Timestamp
-	15, // 6: mini.order.v1.Order.updated_at:type_name -> google.protobuf.Timestamp
+	17, // 5: mini.order.v1.Order.created_at:type_name -> google.protobuf.Timestamp
+	17, // 6: mini.order.v1.Order.updated_at:type_name -> google.protobuf.Timestamp
 	2,  // 7: mini.order.v1.CreateOrderRequest.lines:type_name -> mini.order.v1.CreateOrderLineInput
 	4,  // 8: mini.order.v1.CreateOrderResponse.order:type_name -> mini.order.v1.Order
 	4,  // 9: mini.order.v1.GetOrderResponse.order:type_name -> mini.order.v1.Order
 	4,  // 10: mini.order.v1.ListOrdersResponse.orders:type_name -> mini.order.v1.Order
 	4,  // 11: mini.order.v1.ApproveOrderResponse.order:type_name -> mini.order.v1.Order
 	4,  // 12: mini.order.v1.RejectOrderResponse.order:type_name -> mini.order.v1.Order
-	5,  // 13: mini.order.v1.OrderService.CreateOrder:input_type -> mini.order.v1.CreateOrderRequest
-	7,  // 14: mini.order.v1.OrderService.GetOrder:input_type -> mini.order.v1.GetOrderRequest
-	9,  // 15: mini.order.v1.OrderService.ListOrders:input_type -> mini.order.v1.ListOrdersRequest
-	11, // 16: mini.order.v1.OrderService.ApproveOrder:input_type -> mini.order.v1.ApproveOrderRequest
-	13, // 17: mini.order.v1.OrderService.RejectOrder:input_type -> mini.order.v1.RejectOrderRequest
-	6,  // 18: mini.order.v1.OrderService.CreateOrder:output_type -> mini.order.v1.CreateOrderResponse
-	8,  // 19: mini.order.v1.OrderService.GetOrder:output_type -> mini.order.v1.GetOrderResponse
-	10, // 20: mini.order.v1.OrderService.ListOrders:output_type -> mini.order.v1.ListOrdersResponse
-	12, // 21: mini.order.v1.OrderService.ApproveOrder:output_type -> mini.order.v1.ApproveOrderResponse
-	14, // 22: mini.order.v1.OrderService.RejectOrder:output_type -> mini.order.v1.RejectOrderResponse
-	18, // [18:23] is the sub-list for method output_type
-	13, // [13:18] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	4,  // 13: mini.order.v1.CancelOrderResponse.order:type_name -> mini.order.v1.Order
+	5,  // 14: mini.order.v1.OrderService.CreateOrder:input_type -> mini.order.v1.CreateOrderRequest
+	7,  // 15: mini.order.v1.OrderService.GetOrder:input_type -> mini.order.v1.GetOrderRequest
+	9,  // 16: mini.order.v1.OrderService.ListOrders:input_type -> mini.order.v1.ListOrdersRequest
+	11, // 17: mini.order.v1.OrderService.ApproveOrder:input_type -> mini.order.v1.ApproveOrderRequest
+	13, // 18: mini.order.v1.OrderService.RejectOrder:input_type -> mini.order.v1.RejectOrderRequest
+	15, // 19: mini.order.v1.OrderService.CancelOrder:input_type -> mini.order.v1.CancelOrderRequest
+	6,  // 20: mini.order.v1.OrderService.CreateOrder:output_type -> mini.order.v1.CreateOrderResponse
+	8,  // 21: mini.order.v1.OrderService.GetOrder:output_type -> mini.order.v1.GetOrderResponse
+	10, // 22: mini.order.v1.OrderService.ListOrders:output_type -> mini.order.v1.ListOrdersResponse
+	12, // 23: mini.order.v1.OrderService.ApproveOrder:output_type -> mini.order.v1.ApproveOrderResponse
+	14, // 24: mini.order.v1.OrderService.RejectOrder:output_type -> mini.order.v1.RejectOrderResponse
+	16, // 25: mini.order.v1.OrderService.CancelOrder:output_type -> mini.order.v1.CancelOrderResponse
+	20, // [20:26] is the sub-list for method output_type
+	14, // [14:20] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_mini_order_v1_order_proto_init() }
@@ -973,7 +1075,7 @@ func file_mini_order_v1_order_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mini_order_v1_order_proto_rawDesc), len(file_mini_order_v1_order_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

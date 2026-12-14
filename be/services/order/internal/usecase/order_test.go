@@ -250,6 +250,48 @@ func TestReject_AC11_ReasonUnicodeRuneLength(t *testing.T) {
 	}
 }
 
+func TestCancel_EX01_ReservedOrderCancelledAndInvalidFromPending(t *testing.T) {
+	store := newMemoryStore()
+	reservedID := uuid.New()
+	pendingID := uuid.New()
+	store.orders[reservedID] = &domain.Order{
+		ID:        reservedID,
+		TenantID:  testTenantA,
+		Code:      "DH-000001",
+		Status:    domain.StatusReserved,
+		CreatedBy: "an",
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+	store.orders[pendingID] = &domain.Order{
+		ID:        pendingID,
+		TenantID:  testTenantA,
+		Code:      "DH-000002",
+		Status:    domain.StatusPendingApproval,
+		CreatedBy: "an",
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+
+	uc := usecase.NewOrderUsecase(store, &stubStockClient{})
+	chiCtx := ctxForUser("chi", usecase.CapOrderApprove)
+
+	if _, err := uc.CancelOrder(chiCtx, pendingID); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("expected ErrInvalidTransition cancelling PENDING_APPROVAL order, got %v", err)
+	}
+
+	cancelled, err := uc.CancelOrder(chiCtx, reservedID)
+	if err != nil {
+		t.Fatalf("CancelOrder failed: %v", err)
+	}
+	if cancelled.Status != domain.StatusCancelled {
+		t.Fatalf("got status %s, want CANCELLED", cancelled.Status)
+	}
+	if len(store.outbox) != 1 || store.outbox[0].Type != outbox.EventOrderCancelled {
+		t.Fatalf("expected 1 order.cancelled outbox event, got %+v", store.outbox)
+	}
+}
+
 type stubStockClient struct {
 	prices map[string]money.Money
 }

@@ -112,3 +112,14 @@ export function rejectOrder(
     }
   );
 }
+
+export function cancelOrder(
+  id: string,
+  devUser: string
+): Promise<ApiResult<{ order: Order }>> {
+  return requestBFF<{ order: Order }>(
+    `/api/orders/${encodeURIComponent(id)}/cancel`,
+    devUser,
+    { method: "POST" }
+  );
+}

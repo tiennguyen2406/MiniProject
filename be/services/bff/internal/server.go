@@ -45,6 +45,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/orders/{id}", s.withAuth(s.handleGetOrder))
 	mux.HandleFunc("POST /api/orders/{id}/approve", s.withAuth(s.handleApproveOrder))
 	mux.HandleFunc("POST /api/orders/{id}/reject", s.withAuth(s.handleRejectOrder))
+	mux.HandleFunc("POST /api/orders/{id}/cancel", s.withAuth(s.handleCancelOrder))
 	return s.withCORS(mux)
 }
 
@@ -185,6 +186,18 @@ func (s *Server) handleRejectOrder(w http.ResponseWriter, r *http.Request, user 
 		Id:     r.PathValue("id"),
 		Reason: body.Reason,
 	})
+	if err != nil {
+		writeGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"order": toOrderDTO(resp.GetOrder())})
+}
+
+func (s *Server) handleCancelOrder(w http.ResponseWriter, r *http.Request, user DevUser) {
+	ctx, cancel := grpcContext(r.Context(), user, "")
+	defer cancel()
+
+	resp, err := s.orderClient.CancelOrder(ctx, &orderv1.CancelOrderRequest{Id: r.PathValue("id")})
 	if err != nil {
 		writeGRPCError(w, err)
 		return

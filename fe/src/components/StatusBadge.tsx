@@ -6,6 +6,7 @@ const BADGE_CLASSES: Record<string, string> = {
   RESERVED: "bg-success-soft text-success",
   OUT_OF_STOCK: "bg-danger-soft text-danger",
   REJECTED: "bg-danger-soft text-danger",
+  CANCELLED: "bg-subtle text-muted",
 };
 
 export function StatusBadge({ status }: { status: string }) {

@@ -202,7 +202,9 @@ func setupIsolatedTestDB(t *testing.T, ctx context.Context) *pgxpool.Pool {
 	migrations := []string{
 		filepath.Join(beRoot, "services", "stock", "migrations", "00001_init_stock.sql"),
 		filepath.Join(beRoot, "services", "stock", "migrations", "00002_seed_stock.sql"),
+		filepath.Join(beRoot, "services", "stock", "migrations", "00003_add_released_reservation_status.sql"),
 		filepath.Join(beRoot, "services", "order", "migrations", "00001_init_order.sql"),
+		filepath.Join(beRoot, "services", "order", "migrations", "00002_add_cancelled_status.sql"),
 	}
 	for _, m := range migrations {
 		upSQL := extractGooseUp(t, m)

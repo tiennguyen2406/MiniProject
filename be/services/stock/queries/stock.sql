@@ -21,6 +21,28 @@ UPDATE mini_stock.stock_items
 SET reserved = reserved + $2
 WHERE sku = $1;
 
+-- name: ReleaseStockReserved :exec
+UPDATE mini_stock.stock_items
+SET reserved = reserved - $2
+WHERE sku = $1;
+
+-- name: GetReservationByOrderIDForUpdate :one
+SELECT id, tenant_id, order_id, status, created_at
+FROM mini_stock.reservations
+WHERE order_id = $1
+FOR UPDATE;
+
+-- name: ListReservationLinesByReservationID :many
+SELECT tenant_id, reservation_id, sku, quantity
+FROM mini_stock.reservation_lines
+WHERE reservation_id = $1
+ORDER BY sku;
+
+-- name: UpdateReservationStatus :exec
+UPDATE mini_stock.reservations
+SET status = $2
+WHERE id = $1;
+
 -- name: InsertReservation :exec
 INSERT INTO mini_stock.reservations (
     id, tenant_id, order_id, status, created_at

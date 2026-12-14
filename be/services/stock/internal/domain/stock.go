@@ -7,7 +7,10 @@ import (
 	"github.com/tiennguyen2406/MiniProject/pkg/money"
 )
 
-const ReservationStatusHeld = "HELD"
+const (
+	ReservationStatusHeld     = "HELD"
+	ReservationStatusReleased = "RELEASED"
+)
 
 var (
 	// ErrItemNotFound indicates one or more requested SKUs do not exist for the tenant.

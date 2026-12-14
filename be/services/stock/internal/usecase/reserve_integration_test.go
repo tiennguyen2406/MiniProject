@@ -230,6 +230,7 @@ func setupStockTestDB(t *testing.T, ctx context.Context) (*pgxpool.Pool, *pgxpoo
 	migrations := []string{
 		filepath.Join(beRoot, "services", "stock", "migrations", "00001_init_stock.sql"),
 		filepath.Join(beRoot, "services", "stock", "migrations", "00002_seed_stock.sql"),
+		filepath.Join(beRoot, "services", "stock", "migrations", "00003_add_released_reservation_status.sql"),
 	}
 	for _, m := range migrations {
 		upSQL := extractGooseUp(t, m)

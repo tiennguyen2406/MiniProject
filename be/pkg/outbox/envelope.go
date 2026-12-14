@@ -19,6 +19,7 @@ const (
 	CurrentSchemaVersion = 1
 
 	EventOrderApproved     = "mini.ord.order.approved"
+	EventOrderCancelled    = "mini.ord.order.cancelled"
 	EventReservationHeld   = "mini.stk.reservation.held"
 	EventReservationFailed = "mini.stk.reservation.failed"
 
@@ -48,6 +49,11 @@ type OrderLineItem struct {
 type OrderApprovedData struct {
 	OrderID string          `json:"orderId"`
 	Lines   []OrderLineItem `json:"lines"`
+}
+
+// OrderCancelledData is the payload of mini.ord.order.cancelled.
+type OrderCancelledData struct {
+	OrderID string `json:"orderId"`
 }
 
 // ReservationHeldData is the payload of mini.stk.reservation.held.

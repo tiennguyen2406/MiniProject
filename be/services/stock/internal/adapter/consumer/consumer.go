@@ -17,17 +17,24 @@ const (
 	DurableName = "stock-reserve"
 )
 
-// Run consumes mini.ord.order.approved events from JetStream until ctx is cancelled.
+// Run consumes order.approved and order.cancelled events from JetStream until ctx is cancelled.
 func Run(ctx context.Context, js jetstream.JetStream, uc *usecase.StockUsecase) error {
 	cfg := inbox.ConsumerConfig{
 		StreamName:  outbox.StreamName,
 		DurableName: DurableName,
-		Subjects:    []string{outbox.EventOrderApproved},
+		Subjects: []string{
+			outbox.EventOrderApproved,
+			outbox.EventOrderCancelled,
+		},
 	}
 	return inbox.RunConsumer(ctx, js, cfg, func(hCtx context.Context, env outbox.Envelope) error {
-		if env.Type != outbox.EventOrderApproved {
+		switch env.Type {
+		case outbox.EventOrderApproved:
+			return uc.ReserveForOrder(hCtx, ConsumerName, env)
+		case outbox.EventOrderCancelled:
+			return uc.ReleaseForOrder(hCtx, ConsumerName, env)
+		default:
 			return fmt.Errorf("%w: unexpected event type %s", inbox.ErrBadEventData, env.Type)
 		}
-		return uc.ReserveForOrder(hCtx, ConsumerName, env)
 	})
 }

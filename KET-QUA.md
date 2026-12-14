@@ -115,5 +115,6 @@ Sau đó đã khôi phục `FOR UPDATE`, sinh lại `sqlc` và chạy lại `go 
 
 ## 4. Phần mở rộng (EX) và điều chưa làm
 
-- **Phần EX đã làm:** Chưa triển khai `EX-01` đến `EX-06`; tập trung hoàn thiện và kiểm chứng chặt chẽ toàn bộ yêu cầu cốt lõi `AC-01` đến `AC-12`.
-- **Điều chưa làm:** Chưa tự động hóa kịch bản Playwright trên trình duyệt (`EX-04`); giao diện web đã kiểm tra bằng `pnpm build` và chạy thực tế qua 4 màn hình.
+- **Phần EX đã làm:**
+  - **EX-01 (Hủy đơn đã giữ hàng — bước bù trừ):** Đạt — khi hủy đơn `RESERVED`, service đơn chuyển `CANCELLED` và phát `mini.ord.order.cancelled`; service kho nhận sự kiện qua inbox, khóa dòng theo `sku` và nhả lại số lượng `reserved` (kiểm chứng bởi `TestCancel_EX01_ReservedOrderCancelledAndInvalidFromPending` và `TestSaga_EX01_CancelReservedOrderReleasesStock`).
+- **Điều chưa làm:** Chưa làm `EX-02`..`EX-06` (Playwright, dead-letter, audit log); giao diện web đã kiểm tra bằng `pnpm build` và chạy thực tế qua 4 màn hình.

@@ -30,6 +30,9 @@ fe/out/
 .DS_Store
 Thumbs.db
 *.log
+*.tmp
+*.bak
+*.tsbuildinfo
 
 # Local docs (keep on machine only)
 docs/

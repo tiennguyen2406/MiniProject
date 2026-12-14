@@ -11,6 +11,7 @@ service OrderService {
   rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
   rpc ApproveOrder(ApproveOrderRequest) returns (ApproveOrderResponse);
   rpc RejectOrder(RejectOrderRequest) returns (RejectOrderResponse);
+  rpc CancelOrder(CancelOrderRequest) returns (CancelOrderResponse);
 }
 
 // Money represents an exact monetary amount as a decimal string (never float64).
@@ -26,6 +27,7 @@ enum OrderStatus {
   ORDER_STATUS_RESERVED = 3;
   ORDER_STATUS_OUT_OF_STOCK = 4;
   ORDER_STATUS_REJECTED = 5;
+  ORDER_STATUS_CANCELLED = 6;
 }
 
 // CreateOrderLineInput intentionally excludes unit_price; prices always come from StockService.
@@ -92,5 +94,13 @@ message RejectOrderRequest {
 }
 
 message RejectOrderResponse {
+  Order order = 1;
+}
+
+message CancelOrderRequest {
+  string id = 1;
+}
+
+message CancelOrderResponse {
   Order order = 1;
 }

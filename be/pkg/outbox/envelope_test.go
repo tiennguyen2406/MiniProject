@@ -149,6 +149,30 @@ func TestEnvelopePublisherConsumerContract(t *testing.T) {
 			t.Fatalf("consumer parsed unexpected reservation.failed data: %+v", got)
 		}
 	})
+
+	t.Run("order.cancelled", func(t *testing.T) {
+		_, raw, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+			EventType:     outbox.EventOrderCancelled,
+			Source:        "order",
+			TenantID:      tenantID,
+			CorrelationID: orderID,
+			Data:          outbox.OrderCancelledData{OrderID: orderID},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env outbox.Envelope
+		if err := json.Unmarshal(raw, &env); err != nil {
+			t.Fatal(err)
+		}
+		var got outbox.OrderCancelledData
+		if err := json.Unmarshal(env.Data, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.OrderID != orderID {
+			t.Fatalf("consumer parsed unexpected order.cancelled data: %+v", got)
+		}
+	})
 }
 
 func TestNewRelayValidation(t *testing.T) {

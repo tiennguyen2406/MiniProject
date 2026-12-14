@@ -374,6 +374,57 @@ func (u *OrderUsecase) RejectOrder(ctx context.Context, orderID uuid.UUID, reaso
 	return updated, nil
 }
 
+// CancelOrder transitions a RESERVED order to CANCELLED and emits mini.ord.order.cancelled via outbox.
+func (u *OrderUsecase) CancelOrder(ctx context.Context, orderID uuid.UUID) (*domain.Order, error) {
+	id, ok := tenant.FromContext(ctx)
+	if !ok {
+		return nil, fmt.Errorf("cancel order: %w", tenant.ErrMissingTenant)
+	}
+	if !id.Has(CapOrderApprove) {
+		return nil, fmt.Errorf("%w: cần quyền %s", domain.ErrForbidden, CapOrderApprove)
+	}
+
+	var updated *domain.Order
+	err := u.txm.InTx(ctx, func(store OrderStore) error {
+		order, err := store.GetOrderByIDForUpdate(ctx, orderID)
+		if err != nil {
+			return err
+		}
+		if err := order.Cancel(u.nowFn()); err != nil {
+			return err
+		}
+		if err := store.UpdateOrderStatus(ctx, order); err != nil {
+			return fmt.Errorf("update cancelled order: %w", err)
+		}
+		if err := emitOrderCancelledOutbox(ctx, store, order); err != nil {
+			return err
+		}
+		updated = order
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+func emitOrderCancelledOutbox(ctx context.Context, store OrderStore, order *domain.Order) error {
+	env, payload, err := outbox.NewEnvelope(outbox.EnvelopeInput{
+		EventType:     outbox.EventOrderCancelled,
+		Source:        eventSource,
+		TenantID:      order.TenantID,
+		CorrelationID: order.ID.String(),
+		Data:          outbox.OrderCancelledData{OrderID: order.ID.String()},
+	})
+	if err != nil {
+		return fmt.Errorf("build order.cancelled envelope: %w", err)
+	}
+	if err := store.InsertOutbox(ctx, env, payload); err != nil {
+		return fmt.Errorf("insert order.cancelled outbox: %w", err)
+	}
+	return nil
+}
+
 func extractSKUs(inputs []domain.LineInput) []string {
 	skus := make([]string, 0, len(inputs))
 	for _, in := range inputs {

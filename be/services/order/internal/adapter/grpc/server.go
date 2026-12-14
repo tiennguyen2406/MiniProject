@@ -96,6 +96,18 @@ func (s *Server) RejectOrder(ctx context.Context, req *orderv1.RejectOrderReques
 	return &orderv1.RejectOrderResponse{Order: toProtoOrder(order, nil)}, nil
 }
 
+func (s *Server) CancelOrder(ctx context.Context, req *orderv1.CancelOrderRequest) (*orderv1.CancelOrderResponse, error) {
+	orderID, err := uuid.Parse(strings.TrimSpace(req.GetId()))
+	if err != nil {
+		return nil, statusWithReason(codes.InvalidArgument, "INVALID_ARGUMENT", "mã đơn hàng không hợp lệ")
+	}
+	order, err := s.uc.CancelOrder(ctx, orderID)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return &orderv1.CancelOrderResponse{Order: toProtoOrder(order, nil)}, nil
+}
+
 func parseIdempotencyKey(ctx context.Context) (uuid.UUID, error) {
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
@@ -155,6 +167,8 @@ func toProtoStatus(st string) orderv1.OrderStatus {
 		return orderv1.OrderStatus_ORDER_STATUS_OUT_OF_STOCK
 	case domain.StatusRejected:
 		return orderv1.OrderStatus_ORDER_STATUS_REJECTED
+	case domain.StatusCancelled:
+		return orderv1.OrderStatus_ORDER_STATUS_CANCELLED
 	default:
 		return orderv1.OrderStatus_ORDER_STATUS_UNSPECIFIED
 	}

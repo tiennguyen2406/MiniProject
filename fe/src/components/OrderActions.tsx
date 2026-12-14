@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { approveOrder, rejectOrder } from "@/lib/data/bff";
+import { approveOrder, cancelOrder, rejectOrder } from "@/lib/data/bff";
 import { ErrorAlert } from "./ErrorAlert";
 
 interface OrderActionsProps {
@@ -26,6 +26,7 @@ export function OrderActions({
 
   const canApprove = allowedActions.includes("APPROVE");
   const canReject = allowedActions.includes("REJECT");
+  const canCancel = allowedActions.includes("CANCEL");
 
   async function handleApprove() {
     if (busy) return;
@@ -54,6 +55,19 @@ export function OrderActions({
     router.refresh();
   }
 
+  async function handleCancel() {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    const res = await cancelOrder(orderId, devUser);
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    router.refresh();
+  }
+
   return (
     <div className="space-y-3">
       {error && <ErrorAlert code={error.code} message={error.message} />}
@@ -78,6 +92,17 @@ export function OrderActions({
             className="cursor-pointer rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-surface disabled:opacity-50"
           >
             Từ chối
+          </button>
+        )}
+
+        {canCancel && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleCancel}
+            className="cursor-pointer rounded-lg bg-warning px-4 py-2 text-sm font-semibold text-surface disabled:opacity-50"
+          >
+            {busy ? "Đang hủy..." : "Hủy đơn"}
           </button>
         )}
 

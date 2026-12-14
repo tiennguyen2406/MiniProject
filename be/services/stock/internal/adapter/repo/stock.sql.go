@@ -28,6 +28,26 @@ func (q *Queries) AddStockReserved(ctx context.Context, arg AddStockReservedPara
 	return err
 }
 
+const getReservationByOrderIDForUpdate = `-- name: GetReservationByOrderIDForUpdate :one
+SELECT id, tenant_id, order_id, status, created_at
+FROM mini_stock.reservations
+WHERE order_id = $1
+FOR UPDATE
+`
+
+func (q *Queries) GetReservationByOrderIDForUpdate(ctx context.Context, orderID uuid.UUID) (MiniStockReservation, error) {
+	row := q.db.QueryRow(ctx, getReservationByOrderIDForUpdate, orderID)
+	var i MiniStockReservation
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OrderID,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getStockItemsBySKUs = `-- name: GetStockItemsBySKUs :many
 SELECT tenant_id, sku, name, unit_price, currency_code, on_hand, reserved
 FROM mini_stock.stock_items
@@ -142,6 +162,38 @@ func (q *Queries) InsertReservationLine(ctx context.Context, arg InsertReservati
 	return err
 }
 
+const listReservationLinesByReservationID = `-- name: ListReservationLinesByReservationID :many
+SELECT tenant_id, reservation_id, sku, quantity
+FROM mini_stock.reservation_lines
+WHERE reservation_id = $1
+ORDER BY sku
+`
+
+func (q *Queries) ListReservationLinesByReservationID(ctx context.Context, reservationID uuid.UUID) ([]MiniStockReservationLine, error) {
+	rows, err := q.db.Query(ctx, listReservationLinesByReservationID, reservationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MiniStockReservationLine{}
+	for rows.Next() {
+		var i MiniStockReservationLine
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ReservationID,
+			&i.Sku,
+			&i.Quantity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStockItems = `-- name: ListStockItems :many
 SELECT tenant_id, sku, name, unit_price, currency_code, on_hand, reserved
 FROM mini_stock.stock_items
@@ -232,4 +284,36 @@ func (q *Queries) RecordInbox(ctx context.Context, arg RecordInboxParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const releaseStockReserved = `-- name: ReleaseStockReserved :exec
+UPDATE mini_stock.stock_items
+SET reserved = reserved - $2
+WHERE sku = $1
+`
+
+type ReleaseStockReservedParams struct {
+	Sku      string
+	Reserved int32
+}
+
+func (q *Queries) ReleaseStockReserved(ctx context.Context, arg ReleaseStockReservedParams) error {
+	_, err := q.db.Exec(ctx, releaseStockReserved, arg.Sku, arg.Reserved)
+	return err
+}
+
+const updateReservationStatus = `-- name: UpdateReservationStatus :exec
+UPDATE mini_stock.reservations
+SET status = $2
+WHERE id = $1
+`
+
+type UpdateReservationStatusParams struct {
+	ID     uuid.UUID
+	Status string
+}
+
+func (q *Queries) UpdateReservationStatus(ctx context.Context, arg UpdateReservationStatusParams) error {
+	_, err := q.db.Exec(ctx, updateReservationStatus, arg.ID, arg.Status)
+	return err
 }

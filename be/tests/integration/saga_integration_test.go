@@ -111,6 +111,62 @@ func TestSaga_AC06_ApproveInsufficientStockOutOfStock(t *testing.T) {
 	}
 }
 
+func TestSaga_EX01_CancelReservedOrderReleasesStock(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+
+	orderClient, stockClient := startSagaStack(t, ctx)
+
+	anCtx := withUserAndKey(ctx, "an", []string{"order.create"}, uuid.NewString())
+	created, err := orderClient.CreateOrder(anCtx, &orderv1.CreateOrderRequest{
+		Lines: []*orderv1.CreateOrderLineInput{
+			{Sku: "BAN-01", Quantity: 2},
+			{Sku: "GHE-01", Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateOrder failed: %v", err)
+	}
+	orderID := created.GetOrder().GetId()
+
+	chiCtx := withUserAndKey(ctx, "chi", []string{"order.approve"}, "")
+	if _, err := orderClient.ApproveOrder(chiCtx, &orderv1.ApproveOrderRequest{Id: orderID}); err != nil {
+		t.Fatalf("ApproveOrder failed: %v", err)
+	}
+	reservedOrder := pollOrderUntilNotApproved(t, chiCtx, orderClient, orderID)
+	if reservedOrder.GetStatus() != orderv1.OrderStatus_ORDER_STATUS_RESERVED {
+		t.Fatalf("got status %v, want ORDER_STATUS_RESERVED", reservedOrder.GetStatus())
+	}
+
+	cancelResp, err := orderClient.CancelOrder(chiCtx, &orderv1.CancelOrderRequest{Id: orderID})
+	if err != nil {
+		t.Fatalf("CancelOrder failed: %v", err)
+	}
+	if cancelResp.GetOrder().GetStatus() != orderv1.OrderStatus_ORDER_STATUS_CANCELLED {
+		t.Fatalf("got status %v, want ORDER_STATUS_CANCELLED", cancelResp.GetOrder().GetStatus())
+	}
+
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		itemsResp, err := stockClient.ListItems(chiCtx, &stockv1.ListItemsRequest{})
+		if err != nil {
+			t.Fatalf("Stock ListItems failed: %v", err)
+		}
+		allZero := true
+		for _, it := range itemsResp.GetItems() {
+			if it.GetReserved() != 0 {
+				allZero = false
+				break
+			}
+		}
+		if allZero {
+			return
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for stock reserved quantities to be released after cancelling order %s", orderID)
+}
+
 func pollOrderUntilNotApproved(
 	t *testing.T,
 	ctx context.Context,
@@ -235,7 +291,9 @@ func setupSagaTestDB(t *testing.T, ctx context.Context, beRoot string) (string, 
 	migrations := []string{
 		filepath.Join(beRoot, "services", "stock", "migrations", "00001_init_stock.sql"),
 		filepath.Join(beRoot, "services", "stock", "migrations", "00002_seed_stock.sql"),
+		filepath.Join(beRoot, "services", "stock", "migrations", "00003_add_released_reservation_status.sql"),
 		filepath.Join(beRoot, "services", "order", "migrations", "00001_init_order.sql"),
+		filepath.Join(beRoot, "services", "order", "migrations", "00002_add_cancelled_status.sql"),
 	}
 	for _, m := range migrations {
 		if _, err := testAdminPool.Exec(ctx, extractGooseUp(t, m)); err != nil {

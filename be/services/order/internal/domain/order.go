@@ -17,9 +17,11 @@ const (
 	StatusReserved        = "RESERVED"
 	StatusOutOfStock      = "OUT_OF_STOCK"
 	StatusRejected        = "REJECTED"
+	StatusCancelled       = "CANCELLED"
 
 	ActionApprove = "APPROVE"
 	ActionReject  = "REJECT"
+	ActionCancel  = "CANCEL"
 
 	MinLinesPerOrder = 1
 	MaxLinesPerOrder = 20
@@ -216,10 +218,23 @@ func (o *Order) MarkOutOfStock(now time.Time) error {
 	return nil
 }
 
+// Cancel transitions a RESERVED order to CANCELLED so stock reservation can be compensated.
+func (o *Order) Cancel(now time.Time) error {
+	if o.Status != StatusReserved {
+		return fmt.Errorf("%w: chỉ có thể hủy đơn đã giữ hàng (trạng thái hiện tại: %s)", ErrInvalidTransition, o.Status)
+	}
+	o.Status = StatusCancelled
+	o.UpdatedAt = now.UTC()
+	return nil
+}
+
 // AllowedActions computes actions the caller is permitted to take on this order.
 func (o *Order) AllowedActions(hasApproveCap bool, callerUserID string) []string {
 	if o.Status == StatusPendingApproval && hasApproveCap && o.CreatedBy != callerUserID {
 		return []string{ActionApprove, ActionReject}
+	}
+	if o.Status == StatusReserved && hasApproveCap {
+		return []string{ActionCancel}
 	}
 	return []string{}
 }

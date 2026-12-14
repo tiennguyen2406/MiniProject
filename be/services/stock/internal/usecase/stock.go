@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -102,6 +103,92 @@ func (u *StockUsecase) ReserveForOrder(
 
 		return reserveOrEmitFailure(tenantCtx, q, env, orderID, lines)
 	})
+}
+
+// ReleaseForOrder idempotently compensates a held reservation when an order is cancelled.
+func (u *StockUsecase) ReleaseForOrder(
+	ctx context.Context,
+	consumerName string,
+	env outbox.Envelope,
+) error {
+	orderID, err := parseOrderCancelled(env)
+	if err != nil {
+		return err
+	}
+
+	tenantCtx := tenant.WithIdentity(ctx, tenant.NewIdentity(env.TenantID, "system", nil))
+	return db.InTx(tenantCtx, u.pool, func(tx pgx.Tx) error {
+		q := repo.New(tx)
+		rowsAffected, err := q.RecordInbox(tenantCtx, repo.RecordInboxParams{
+			TenantID: env.TenantID,
+			Consumer: consumerName,
+			EventID:  env.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("record stock inbox: %w", err)
+		}
+		if rowsAffected == 0 {
+			return nil
+		}
+		return releaseHeldReservation(tenantCtx, q, orderID)
+	})
+}
+
+func releaseHeldReservation(ctx context.Context, q *repo.Queries, orderID uuid.UUID) error {
+	res, err := q.GetReservationByOrderIDForUpdate(ctx, orderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get reservation for release: %w", err)
+	}
+	if res.Status != domain.ReservationStatusHeld {
+		return nil
+	}
+
+	lines, err := q.ListReservationLinesByReservationID(ctx, res.ID)
+	if err != nil {
+		return fmt.Errorf("list reservation lines: %w", err)
+	}
+	if len(lines) == 0 {
+		return q.UpdateReservationStatus(ctx, repo.UpdateReservationStatusParams{
+			ID:     res.ID,
+			Status: domain.ReservationStatusReleased,
+		})
+	}
+
+	skus := make([]string, 0, len(lines))
+	for _, l := range lines {
+		skus = append(skus, l.Sku)
+	}
+	sort.Strings(skus)
+	if _, err := q.LockStockItemsBySKUs(ctx, skus); err != nil {
+		return fmt.Errorf("lock stock items for release: %w", err)
+	}
+	for _, l := range lines {
+		if err := q.ReleaseStockReserved(ctx, repo.ReleaseStockReservedParams{
+			Sku:      l.Sku,
+			Reserved: l.Quantity,
+		}); err != nil {
+			return fmt.Errorf("release reserved for %s: %w", l.Sku, err)
+		}
+	}
+	return q.UpdateReservationStatus(ctx, repo.UpdateReservationStatusParams{
+		ID:     res.ID,
+		Status: domain.ReservationStatusReleased,
+	})
+}
+
+func parseOrderCancelled(env outbox.Envelope) (uuid.UUID, error) {
+	var data outbox.OrderCancelledData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		return uuid.Nil, fmt.Errorf("%w: decode order.cancelled data: %v", inbox.ErrBadEventData, err)
+	}
+	orderID, err := uuid.Parse(strings.TrimSpace(data.OrderID))
+	if err != nil || orderID == uuid.Nil {
+		return uuid.Nil, fmt.Errorf("%w: invalid orderId %q", inbox.ErrBadEventData, data.OrderID)
+	}
+	return orderID, nil
 }
 
 func reserveOrEmitFailure(

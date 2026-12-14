@@ -108,6 +108,8 @@ func statusString(st orderv1.OrderStatus) string {
 		return "OUT_OF_STOCK"
 	case orderv1.OrderStatus_ORDER_STATUS_REJECTED:
 		return "REJECTED"
+	case orderv1.OrderStatus_ORDER_STATUS_CANCELLED:
+		return "CANCELLED"
 	default:
 		return "UNSPECIFIED"
 	}

@@ -6,17 +6,23 @@ package repo
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
 	AddStockReserved(ctx context.Context, arg AddStockReservedParams) error
+	GetReservationByOrderIDForUpdate(ctx context.Context, orderID uuid.UUID) (MiniStockReservation, error)
 	GetStockItemsBySKUs(ctx context.Context, dollar_1 []string) ([]MiniStockStockItem, error)
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
 	InsertReservation(ctx context.Context, arg InsertReservationParams) error
 	InsertReservationLine(ctx context.Context, arg InsertReservationLineParams) error
+	ListReservationLinesByReservationID(ctx context.Context, reservationID uuid.UUID) ([]MiniStockReservationLine, error)
 	ListStockItems(ctx context.Context) ([]MiniStockStockItem, error)
 	LockStockItemsBySKUs(ctx context.Context, dollar_1 []string) ([]MiniStockStockItem, error)
 	RecordInbox(ctx context.Context, arg RecordInboxParams) (int64, error)
+	ReleaseStockReserved(ctx context.Context, arg ReleaseStockReservedParams) error
+	UpdateReservationStatus(ctx context.Context, arg UpdateReservationStatusParams) error
 }
 
 var _ Querier = (*Queries)(nil)

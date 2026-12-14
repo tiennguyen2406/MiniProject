@@ -43,6 +43,7 @@ const STATUS_LABELS: Record<string, string> = {
   RESERVED: "Đã giữ hàng",
   OUT_OF_STOCK: "Thiếu hàng",
   REJECTED: "Bị từ chối",
+  CANCELLED: "Đã hủy",
 };
 
 export function statusLabel(status: string): string {
