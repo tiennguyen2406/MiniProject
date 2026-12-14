@@ -1,0 +1,32 @@
+# Environment and secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+be/.env
+be/.env.*
+!be/.env.example
+fe/.env
+fe/.env.*
+!fe/.env.example
+
+# Go build & test artifacts
+bin/
+out/
+be/bin/
+be/out/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Frontend (Next.js / Node)
+fe/node_modules/
+fe/.next/
+fe/out/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
