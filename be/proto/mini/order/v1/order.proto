@@ -1,0 +1,96 @@
+syntax = "proto3";
+
+package mini.order.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// OrderService manages sales orders and approval workflow per tenant.
+service OrderService {
+  rpc CreateOrder(CreateOrderRequest) returns (CreateOrderResponse);
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
+  rpc ApproveOrder(ApproveOrderRequest) returns (ApproveOrderResponse);
+  rpc RejectOrder(RejectOrderRequest) returns (RejectOrderResponse);
+}
+
+// Money represents an exact monetary amount as a decimal string (never float64).
+message Money {
+  string amount = 1;
+  string currency_code = 2;
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_PENDING_APPROVAL = 1;
+  ORDER_STATUS_APPROVED = 2;
+  ORDER_STATUS_RESERVED = 3;
+  ORDER_STATUS_OUT_OF_STOCK = 4;
+  ORDER_STATUS_REJECTED = 5;
+}
+
+// CreateOrderLineInput intentionally excludes unit_price; prices always come from StockService.
+message CreateOrderLineInput {
+  string sku = 1;
+  int32 quantity = 2;
+}
+
+message OrderLine {
+  string id = 1;
+  string sku = 2;
+  int32 quantity = 3;
+  Money unit_price = 4;
+  Money line_amount = 5;
+}
+
+message Order {
+  string id = 1;
+  string code = 2;
+  OrderStatus status = 3;
+  string created_by = 4;
+  string decided_by = 5;
+  string reject_reason = 6;
+  Money total_amount = 7;
+  repeated OrderLine lines = 8;
+  repeated string allowed_actions = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message CreateOrderRequest {
+  repeated CreateOrderLineInput lines = 1;
+}
+
+message CreateOrderResponse {
+  Order order = 1;
+}
+
+message GetOrderRequest {
+  string id = 1;
+}
+
+message GetOrderResponse {
+  Order order = 1;
+}
+
+message ListOrdersRequest {}
+
+message ListOrdersResponse {
+  repeated Order orders = 1;
+}
+
+message ApproveOrderRequest {
+  string id = 1;
+}
+
+message ApproveOrderResponse {
+  Order order = 1;
+}
+
+message RejectOrderRequest {
+  string id = 1;
+  string reason = 2;
+}
+
+message RejectOrderResponse {
+  Order order = 1;
+}

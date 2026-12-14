@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package mini.stock.v1;
+
+// StockService manages stock items and inventory lookup per tenant.
+service StockService {
+  rpc ListItems(ListItemsRequest) returns (ListItemsResponse);
+  rpc GetItems(GetItemsRequest) returns (GetItemsResponse);
+}
+
+// Money represents an exact monetary amount as a decimal string (never float64).
+message Money {
+  string amount = 1;
+  string currency_code = 2;
+}
+
+message StockItem {
+  string sku = 1;
+  string name = 2;
+  Money unit_price = 3;
+  int32 on_hand = 4;
+  int32 reserved = 5;
+  int32 available = 6;
+}
+
+message ListItemsRequest {}
+
+message ListItemsResponse {
+  repeated StockItem items = 1;
+}
+
+message GetItemsRequest {
+  repeated string skus = 1;
+}
+
+message GetItemsResponse {
+  repeated StockItem items = 1;
+}
