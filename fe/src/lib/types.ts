@@ -51,8 +51,32 @@ export type ApiResult<T> =
   | { ok: false; error: ApiError };
 
 export const SAMPLE_USERS = [
-  { id: "an", label: "an — Nhân viên bán (Công ty A)", caps: "Tạo đơn" },
-  { id: "binh", label: "binh — Quản lý bán (Công ty A)", caps: "Tạo đơn, Duyệt đơn" },
-  { id: "chi", label: "chi — Người duyệt (Công ty A)", caps: "Duyệt đơn" },
-  { id: "dung", label: "dung — Quản lý (Công ty B)", caps: "Tạo đơn, Duyệt đơn" },
+  {
+    id: "an",
+    label: "an",
+    role: "Nhân viên bán",
+    tenant: "Công ty A",
+    caps: ["Tạo đơn"],
+  },
+  {
+    id: "binh",
+    label: "binh",
+    role: "Quản lý bán",
+    tenant: "Công ty A",
+    caps: ["Tạo đơn", "Duyệt đơn"],
+  },
+  {
+    id: "chi",
+    label: "chi",
+    role: "Người duyệt & Thủ kho",
+    tenant: "Công ty A",
+    caps: ["Duyệt đơn", "Điều chỉnh kho"],
+  },
+  {
+    id: "dung",
+    label: "dung",
+    role: "Quản lý",
+    tenant: "Công ty B",
+    caps: ["Tạo đơn", "Duyệt đơn", "Điều chỉnh kho"],
+  },
 ] as const;

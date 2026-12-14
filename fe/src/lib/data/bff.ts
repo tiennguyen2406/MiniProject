@@ -123,3 +123,18 @@ export function cancelOrder(
     { method: "POST" }
   );
 }
+
+export function adjustStock(
+  sku: string,
+  delta: number,
+  devUser: string
+): Promise<ApiResult<{ item: StockItem }>> {
+  return requestBFF<{ item: StockItem }>(
+    `/api/stock-items/${encodeURIComponent(sku)}/adjust`,
+    devUser,
+    {
+      method: "POST",
+      body: JSON.stringify({ delta }),
+    }
+  );
+}

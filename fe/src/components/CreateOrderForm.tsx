@@ -50,24 +50,29 @@ export function CreateOrderForm({ items, devUser }: CreateOrderFormProps) {
 
   if (createdOrder) {
     return (
-      <div className="space-y-4 rounded-xl border border-success bg-success-soft p-5">
-        <h2 className="text-lg font-semibold text-success">
-          Đã tạo đơn {createdOrder.code}
-        </h2>
+      <div className="space-y-4 rounded-2xl border border-success-border bg-success-soft p-6 shadow-xs">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-success text-xs font-bold text-surface">
+            ✓
+          </span>
+          <h2 className="text-lg font-bold text-success">
+            Đã tạo đơn {createdOrder.code}
+          </h2>
+        </div>
         <p className="text-sm text-ink">
           Tổng tiền (do service đơn tính):{" "}
-          <span className="font-bold">{formatMoney(createdOrder.totalAmount)}</span>
+          <span className="font-mono text-base font-bold">{formatMoney(createdOrder.totalAmount)}</span>
         </p>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <Link
             href={`/orders/${createdOrder.id}`}
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-surface hover:bg-brand-hover"
+            className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-surface transition hover:bg-brand-hover"
           >
             Xem chi tiết đơn
           </Link>
           <Link
             href="/orders"
-            className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-ink"
+            className="rounded-xl border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition hover:border-brand"
           >
             Về danh sách đơn
           </Link>
@@ -80,24 +85,32 @@ export function CreateOrderForm({ items, devUser }: CreateOrderFormProps) {
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && <ErrorAlert code={error.code} message={error.message} />}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-subtle text-muted">
+          <thead className="border-b border-border bg-subtle/80 text-xs uppercase tracking-wider text-muted">
             <tr>
-              <th className="px-4 py-3 font-medium">Mã hàng</th>
-              <th className="px-4 py-3 font-medium">Tên mặt hàng</th>
-              <th className="px-4 py-3 font-medium">Đơn giá</th>
-              <th className="px-4 py-3 font-medium">Khả dụng</th>
-              <th className="px-4 py-3 font-medium">Số lượng đặt</th>
+              <th className="px-4 py-3 font-semibold">Mã hàng</th>
+              <th className="px-4 py-3 font-semibold">Tên mặt hàng</th>
+              <th className="px-4 py-3 text-right font-semibold">Đơn giá</th>
+              <th className="px-4 py-3 text-right font-semibold">Khả dụng</th>
+              <th className="px-4 py-3 font-semibold">Số lượng đặt</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {items.map((it) => (
-              <tr key={it.sku}>
-                <td className="px-4 py-3 font-mono text-xs">{it.sku}</td>
+              <tr key={it.sku} className="transition hover:bg-subtle/40">
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-ink">{it.sku}</td>
                 <td className="px-4 py-3 font-medium text-ink">{it.name}</td>
-                <td className="px-4 py-3">{formatMoney(it.unitPrice)}</td>
-                <td className="px-4 py-3">{it.available}</td>
+                <td className="px-4 py-3 text-right font-mono tabular-nums">{formatMoney(it.unitPrice)}</td>
+                <td className="px-4 py-3 text-right tabular-nums">
+                  {it.available <= 1 ? (
+                    <span className="rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
+                      Còn {it.available}
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-success">{it.available}</span>
+                  )}
+                </td>
                 <td className="px-4 py-3">
                   <input
                     type="number"
@@ -106,7 +119,7 @@ export function CreateOrderForm({ items, devUser }: CreateOrderFormProps) {
                     placeholder="0"
                     value={quantities[it.sku] ?? ""}
                     onChange={(e) => updateQty(it.sku, e.target.value)}
-                    className="w-28 rounded-lg border border-border px-3 py-1.5 text-sm"
+                    className="w-28 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                   />
                 </td>
               </tr>
@@ -115,14 +128,14 @@ export function CreateOrderForm({ items, devUser }: CreateOrderFormProps) {
         </table>
       </div>
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-surface px-5 py-4 shadow-xs">
         <p className="text-xs text-muted">
-          Tổng tiền sẽ do service đơn tính và hiển thị sau khi tạo đơn.
+          Tổng tiền sẽ do service đơn tính chính xác theo đơn giá kho sau khi tạo đơn.
         </p>
         <button
           type="submit"
           disabled={submitting}
-          className="cursor-pointer rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="cursor-pointer rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-surface shadow-xs transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? "Đang tạo đơn..." : "Tạo đơn"}
         </button>

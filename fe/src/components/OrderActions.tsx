@@ -27,44 +27,19 @@ export function OrderActions({
   const canApprove = allowedActions.includes("APPROVE");
   const canReject = allowedActions.includes("REJECT");
   const canCancel = allowedActions.includes("CANCEL");
+  const runeCount = Array.from(reason).length;
 
-  async function handleApprove() {
+  async function runAction(fn: () => ReturnType<typeof approveOrder>, closeReject?: boolean) {
     if (busy) return;
     setError(null);
     setBusy(true);
-    const res = await approveOrder(orderId, devUser);
+    const res = await fn();
     setBusy(false);
     if (!res.ok) {
       setError(res.error);
       return;
     }
-    router.refresh();
-  }
-
-  async function handleReject() {
-    if (busy) return;
-    setError(null);
-    setBusy(true);
-    const res = await rejectOrder(orderId, reason, devUser);
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    setShowRejectBox(false);
-    router.refresh();
-  }
-
-  async function handleCancel() {
-    if (busy) return;
-    setError(null);
-    setBusy(true);
-    const res = await cancelOrder(orderId, devUser);
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
+    if (closeReject) setShowRejectBox(false);
     router.refresh();
   }
 
@@ -77,10 +52,10 @@ export function OrderActions({
           <button
             type="button"
             disabled={busy}
-            onClick={handleApprove}
-            className="cursor-pointer rounded-lg bg-success px-4 py-2 text-sm font-semibold text-surface disabled:opacity-50"
+            onClick={() => runAction(() => approveOrder(orderId, devUser))}
+            className="cursor-pointer rounded-xl bg-success px-4 py-2 text-sm font-semibold text-surface shadow-xs transition hover:opacity-90 disabled:opacity-50"
           >
-            {busy ? "Đang xử lý..." : "Duyệt"}
+            {busy ? "Đang xử lý..." : "Duyệt đơn"}
           </button>
         )}
 
@@ -89,7 +64,7 @@ export function OrderActions({
             type="button"
             disabled={busy}
             onClick={() => setShowRejectBox((v) => !v)}
-            className="cursor-pointer rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-surface disabled:opacity-50"
+            className="cursor-pointer rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-surface shadow-xs transition hover:opacity-90 disabled:opacity-50"
           >
             Từ chối
           </button>
@@ -99,8 +74,8 @@ export function OrderActions({
           <button
             type="button"
             disabled={busy}
-            onClick={handleCancel}
-            className="cursor-pointer rounded-lg bg-warning px-4 py-2 text-sm font-semibold text-surface disabled:opacity-50"
+            onClick={() => runAction(() => cancelOrder(orderId, devUser))}
+            className="cursor-pointer rounded-xl bg-warning px-4 py-2 text-sm font-semibold text-surface shadow-xs transition hover:opacity-90 disabled:opacity-50"
           >
             {busy ? "Đang hủy..." : "Hủy đơn"}
           </button>
@@ -110,30 +85,35 @@ export function OrderActions({
           <button
             type="button"
             onClick={() => router.refresh()}
-            className="cursor-pointer rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-ink hover:border-brand"
+            className="cursor-pointer rounded-xl border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition hover:border-brand hover:text-brand"
           >
-            Làm mới
+            Làm mới trạng thái
           </button>
         )}
       </div>
 
       {showRejectBox && canReject && (
-        <div className="space-y-2 rounded-lg border border-border bg-subtle p-4">
-          <label className="block text-sm font-medium text-ink">
-            Lý do từ chối (10–500 ký tự)
-          </label>
+        <div className="space-y-3 rounded-2xl border border-border bg-surface p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-sm font-semibold text-ink">
+              Lý do từ chối (10–500 ký tự Unicode)
+            </label>
+            <span className={`font-mono text-xs ${runeCount < 10 || runeCount > 500 ? "text-danger" : "text-success"}`}>
+              {runeCount} / 500
+            </span>
+          </div>
           <textarea
             rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Nhập lý do từ chối đơn hàng..."
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-border bg-canvas px-3 py-2 text-sm focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20"
           />
           <button
             type="button"
             disabled={busy}
-            onClick={handleReject}
-            className="cursor-pointer rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-surface disabled:opacity-50"
+            onClick={() => runAction(() => rejectOrder(orderId, reason, devUser), true)}
+            className="cursor-pointer rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-surface transition hover:opacity-90 disabled:opacity-50"
           >
             Xác nhận từ chối
           </button>
