@@ -2,12 +2,15 @@ package usecase
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/tiennguyen2406/MiniProject/pkg/inbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/money"
+	"github.com/tiennguyen2406/MiniProject/pkg/outbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/tenant"
 	"github.com/tiennguyen2406/MiniProject/services/order/internal/domain"
 )
@@ -16,6 +19,7 @@ const (
 	CapOrderCreate  = "order.create"
 	CapOrderApprove = "order.approve"
 	DefaultListSize = 50
+	eventSource     = "order"
 )
 
 // OrderStore defines persistence operations executed inside a tenant-scoped transaction.
@@ -28,6 +32,9 @@ type OrderStore interface {
 	GetOrderByIDForUpdate(ctx context.Context, id uuid.UUID) (*domain.Order, error)
 	ListOrders(ctx context.Context, limit int32) ([]*domain.Order, error)
 	UpdateOrderDecision(ctx context.Context, order *domain.Order) error
+	UpdateOrderStatus(ctx context.Context, order *domain.Order) error
+	InsertOutbox(ctx context.Context, env outbox.Envelope, payload []byte) error
+	RecordInbox(ctx context.Context, tenantID uuid.UUID, consumer string, eventID uuid.UUID) (bool, error)
 }
 
 // TxManager runs a unit of work inside a single tenant-isolated transaction.
@@ -218,6 +225,9 @@ func (u *OrderUsecase) ApproveOrder(ctx context.Context, orderID uuid.UUID) (*do
 		if err := store.UpdateOrderDecision(ctx, order); err != nil {
 			return fmt.Errorf("update approved order: %w", err)
 		}
+		if err := emitOrderApprovedOutbox(ctx, store, order); err != nil {
+			return err
+		}
 		updated = order
 		return nil
 	})
@@ -225,6 +235,98 @@ func (u *OrderUsecase) ApproveOrder(ctx context.Context, orderID uuid.UUID) (*do
 		return nil, err
 	}
 	return updated, nil
+}
+
+func emitOrderApprovedOutbox(ctx context.Context, store OrderStore, order *domain.Order) error {
+	lines := make([]outbox.OrderLineItem, 0, len(order.Lines))
+	for _, l := range order.Lines {
+		lines = append(lines, outbox.OrderLineItem{SKU: l.SKU, Quantity: l.Quantity})
+	}
+	env, payload, err := outbox.NewEnvelope(
+		outbox.EventOrderApproved,
+		eventSource,
+		order.TenantID,
+		order.ID.String(),
+		nil,
+		outbox.OrderApprovedData{OrderID: order.ID.String(), Lines: lines},
+	)
+	if err != nil {
+		return fmt.Errorf("build order.approved envelope: %w", err)
+	}
+	if err := store.InsertOutbox(ctx, env, payload); err != nil {
+		return fmt.Errorf("insert order.approved outbox: %w", err)
+	}
+	return nil
+}
+
+// HandleReservationResult updates an APPROVED order to RESERVED or OUT_OF_STOCK idempotently via inbox.
+func (u *OrderUsecase) HandleReservationResult(
+	ctx context.Context,
+	consumerName string,
+	env outbox.Envelope,
+	reserved bool,
+) error {
+	orderID, err := parseReservationOrderID(env, reserved)
+	if err != nil {
+		return err
+	}
+
+	tenantCtx := tenant.WithIdentity(ctx, tenant.NewIdentity(env.TenantID, "system", nil))
+	return u.txm.InTx(tenantCtx, func(store OrderStore) error {
+		recorded, err := store.RecordInbox(tenantCtx, env.TenantID, consumerName, env.ID)
+		if err != nil {
+			return fmt.Errorf("record order inbox: %w", err)
+		}
+		if !recorded {
+			return nil
+		}
+
+		order, err := store.GetOrderByIDForUpdate(tenantCtx, orderID)
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if order.Status != domain.StatusApproved {
+			return nil
+		}
+
+		if reserved {
+			err = order.MarkReserved(u.nowFn())
+		} else {
+			err = order.MarkOutOfStock(u.nowFn())
+		}
+		if err != nil {
+			return err
+		}
+		if err := store.UpdateOrderStatus(tenantCtx, order); err != nil {
+			return fmt.Errorf("update order status: %w", err)
+		}
+		return nil
+	})
+}
+
+func parseReservationOrderID(env outbox.Envelope, reserved bool) (uuid.UUID, error) {
+	var rawOrderID string
+	if reserved {
+		var data outbox.ReservationHeldData
+		if err := unmarshalJSONStrict(env.Data, &data); err != nil {
+			return uuid.Nil, fmt.Errorf("%w: invalid reservation.held data: %v", inbox.ErrBadEventData, err)
+		}
+		rawOrderID = data.OrderID
+	} else {
+		var data outbox.ReservationFailedData
+		if err := unmarshalJSONStrict(env.Data, &data); err != nil {
+			return uuid.Nil, fmt.Errorf("%w: invalid reservation.failed data: %v", inbox.ErrBadEventData, err)
+		}
+		rawOrderID = data.OrderID
+	}
+	orderID, err := uuid.Parse(rawOrderID)
+	if err != nil || orderID == uuid.Nil {
+		return uuid.Nil, fmt.Errorf("%w: invalid orderId %q", inbox.ErrBadEventData, rawOrderID)
+	}
+	return orderID, nil
 }
 
 // RejectOrder rejects a PENDING_APPROVAL order with a 10..500 Unicode character reason.
@@ -267,4 +369,8 @@ func extractSKUs(inputs []domain.LineInput) []string {
 		skus = append(skus, in.SKU)
 	}
 	return skus
+}
+
+func unmarshalJSONStrict(raw []byte, dst any) error {
+	return json.Unmarshal(raw, dst)
 }

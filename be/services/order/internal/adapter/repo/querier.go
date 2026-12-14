@@ -16,11 +16,14 @@ type Querier interface {
 	GetOrderByIDForUpdate(ctx context.Context, id uuid.UUID) (MiniOrderOrder, error)
 	InsertOrder(ctx context.Context, arg InsertOrderParams) error
 	InsertOrderLine(ctx context.Context, arg InsertOrderLineParams) error
+	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
 	ListOrderLinesByOrderID(ctx context.Context, orderID uuid.UUID) ([]MiniOrderOrderLine, error)
 	ListOrders(ctx context.Context, limit int32) ([]MiniOrderOrder, error)
 	NextOrderNumber(ctx context.Context) (int64, error)
+	RecordInbox(ctx context.Context, arg RecordInboxParams) (int64, error)
 	SaveIdempotencyKey(ctx context.Context, arg SaveIdempotencyKeyParams) error
 	UpdateOrderDecision(ctx context.Context, arg UpdateOrderDecisionParams) error
+	UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) error
 }
 
 var _ Querier = (*Queries)(nil)

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/tiennguyen2406/MiniProject/pkg/db"
 	"github.com/tiennguyen2406/MiniProject/pkg/money"
+	"github.com/tiennguyen2406/MiniProject/pkg/outbox"
 	"github.com/tiennguyen2406/MiniProject/services/order/internal/domain"
 	"github.com/tiennguyen2406/MiniProject/services/order/internal/usecase"
 )
@@ -157,6 +158,41 @@ func (s *PgOrderStore) UpdateOrderDecision(ctx context.Context, order *domain.Or
 		RejectReason: pgtype.Text{String: order.RejectReason, Valid: order.RejectReason != ""},
 		UpdatedAt:    order.UpdatedAt.UTC(),
 	})
+}
+
+func (s *PgOrderStore) UpdateOrderStatus(ctx context.Context, order *domain.Order) error {
+	return s.q.UpdateOrderStatus(ctx, UpdateOrderStatusParams{
+		ID:        order.ID,
+		Status:    order.Status,
+		UpdatedAt: order.UpdatedAt.UTC(),
+	})
+}
+
+func (s *PgOrderStore) InsertOutbox(ctx context.Context, env outbox.Envelope, payload []byte) error {
+	return s.q.InsertOutbox(ctx, InsertOutboxParams{
+		ID:        env.ID,
+		TenantID:  env.TenantID,
+		Type:      env.Type,
+		Payload:   payload,
+		CreatedAt: env.OccurredAt.UTC(),
+	})
+}
+
+func (s *PgOrderStore) RecordInbox(
+	ctx context.Context,
+	tenantID uuid.UUID,
+	consumer string,
+	eventID uuid.UUID,
+) (bool, error) {
+	rows, err := s.q.RecordInbox(ctx, RecordInboxParams{
+		TenantID: tenantID,
+		Consumer: consumer,
+		EventID:  eventID,
+	})
+	if err != nil {
+		return false, fmt.Errorf("record inbox: %w", err)
+	}
+	return rows == 1, nil
 }
 
 func (s *PgOrderStore) hydrateOrder(ctx context.Context, row MiniOrderOrder) (*domain.Order, error) {

@@ -61,3 +61,23 @@ SET status = $2,
     reject_reason = $4,
     updated_at = $5
 WHERE id = $1;
+
+-- name: UpdateOrderStatus :exec
+UPDATE mini_order.orders
+SET status = $2,
+    updated_at = $3
+WHERE id = $1;
+
+-- name: InsertOutbox :exec
+INSERT INTO mini_order.outbox (
+    id, tenant_id, type, payload, created_at
+) VALUES (
+    $1, $2, $3, $4, $5
+);
+
+-- name: RecordInbox :execrows
+INSERT INTO mini_order.inbox (
+    tenant_id, consumer, event_id
+) VALUES (
+    $1, $2, $3
+) ON CONFLICT DO NOTHING;

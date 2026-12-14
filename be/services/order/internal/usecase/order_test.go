@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/tiennguyen2406/MiniProject/pkg/money"
+	"github.com/tiennguyen2406/MiniProject/pkg/outbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/tenant"
 	"github.com/tiennguyen2406/MiniProject/services/order/internal/domain"
 	"github.com/tiennguyen2406/MiniProject/services/order/internal/usecase"
@@ -269,12 +270,15 @@ type memoryStore struct {
 	counter int64
 	orders  map[uuid.UUID]*domain.Order
 	idem    map[string]uuid.UUID
+	outbox  []outbox.Envelope
+	inbox   map[string]struct{}
 }
 
 func newMemoryStore() *memoryStore {
 	return &memoryStore{
 		orders: make(map[uuid.UUID]*domain.Order),
 		idem:   make(map[string]uuid.UUID),
+		inbox:  make(map[string]struct{}),
 	}
 }
 
@@ -328,4 +332,23 @@ func (m *memoryStore) ListOrders(_ context.Context, _ int32) ([]*domain.Order, e
 func (m *memoryStore) UpdateOrderDecision(_ context.Context, order *domain.Order) error {
 	m.orders[order.ID] = order
 	return nil
+}
+
+func (m *memoryStore) UpdateOrderStatus(_ context.Context, order *domain.Order) error {
+	m.orders[order.ID] = order
+	return nil
+}
+
+func (m *memoryStore) InsertOutbox(_ context.Context, env outbox.Envelope, _ []byte) error {
+	m.outbox = append(m.outbox, env)
+	return nil
+}
+
+func (m *memoryStore) RecordInbox(_ context.Context, tenantID uuid.UUID, consumer string, eventID uuid.UUID) (bool, error) {
+	k := tenantID.String() + ":" + consumer + ":" + eventID.String()
+	if _, exists := m.inbox[k]; exists {
+		return false, nil
+	}
+	m.inbox[k] = struct{}{}
+	return true, nil
 }

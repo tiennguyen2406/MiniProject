@@ -151,6 +151,33 @@ func (q *Queries) InsertOrderLine(ctx context.Context, arg InsertOrderLineParams
 	return err
 }
 
+const insertOutbox = `-- name: InsertOutbox :exec
+INSERT INTO mini_order.outbox (
+    id, tenant_id, type, payload, created_at
+) VALUES (
+    $1, $2, $3, $4, $5
+)
+`
+
+type InsertOutboxParams struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Type      string
+	Payload   []byte
+	CreatedAt time.Time
+}
+
+func (q *Queries) InsertOutbox(ctx context.Context, arg InsertOutboxParams) error {
+	_, err := q.db.Exec(ctx, insertOutbox,
+		arg.ID,
+		arg.TenantID,
+		arg.Type,
+		arg.Payload,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const listOrderLinesByOrderID = `-- name: ListOrderLinesByOrderID :many
 SELECT id, tenant_id, order_id, sku, quantity, unit_price, line_amount
 FROM mini_order.order_lines
@@ -241,6 +268,28 @@ func (q *Queries) NextOrderNumber(ctx context.Context) (int64, error) {
 	return last_no, err
 }
 
+const recordInbox = `-- name: RecordInbox :execrows
+INSERT INTO mini_order.inbox (
+    tenant_id, consumer, event_id
+) VALUES (
+    $1, $2, $3
+) ON CONFLICT DO NOTHING
+`
+
+type RecordInboxParams struct {
+	TenantID uuid.UUID
+	Consumer string
+	EventID  uuid.UUID
+}
+
+func (q *Queries) RecordInbox(ctx context.Context, arg RecordInboxParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordInbox, arg.TenantID, arg.Consumer, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const saveIdempotencyKey = `-- name: SaveIdempotencyKey :exec
 INSERT INTO mini_order.idempotency_keys (tenant_id, user_id, key, order_id, created_at)
 VALUES (current_setting('app.tenant_id')::uuid, $1, $2, $3, $4)
@@ -288,5 +337,23 @@ func (q *Queries) UpdateOrderDecision(ctx context.Context, arg UpdateOrderDecisi
 		arg.RejectReason,
 		arg.UpdatedAt,
 	)
+	return err
+}
+
+const updateOrderStatus = `-- name: UpdateOrderStatus :exec
+UPDATE mini_order.orders
+SET status = $2,
+    updated_at = $3
+WHERE id = $1
+`
+
+type UpdateOrderStatusParams struct {
+	ID        uuid.UUID
+	Status    string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) error {
+	_, err := q.db.Exec(ctx, updateOrderStatus, arg.ID, arg.Status, arg.UpdatedAt)
 	return err
 }
