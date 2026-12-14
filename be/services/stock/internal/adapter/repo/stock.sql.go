@@ -7,7 +7,26 @@ package repo
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 )
+
+const addStockReserved = `-- name: AddStockReserved :exec
+UPDATE mini_stock.stock_items
+SET reserved = reserved + $2
+WHERE sku = $1
+`
+
+type AddStockReservedParams struct {
+	Sku      string
+	Reserved int32
+}
+
+func (q *Queries) AddStockReserved(ctx context.Context, arg AddStockReservedParams) error {
+	_, err := q.db.Exec(ctx, addStockReserved, arg.Sku, arg.Reserved)
+	return err
+}
 
 const getStockItemsBySKUs = `-- name: GetStockItemsBySKUs :many
 SELECT tenant_id, sku, name, unit_price, currency_code, on_hand, reserved
@@ -44,6 +63,85 @@ func (q *Queries) GetStockItemsBySKUs(ctx context.Context, dollar_1 []string) ([
 	return items, nil
 }
 
+const insertOutbox = `-- name: InsertOutbox :exec
+INSERT INTO mini_stock.outbox (
+    id, tenant_id, type, payload, created_at
+) VALUES (
+    $1, $2, $3, $4, $5
+)
+`
+
+type InsertOutboxParams struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Type      string
+	Payload   []byte
+	CreatedAt time.Time
+}
+
+func (q *Queries) InsertOutbox(ctx context.Context, arg InsertOutboxParams) error {
+	_, err := q.db.Exec(ctx, insertOutbox,
+		arg.ID,
+		arg.TenantID,
+		arg.Type,
+		arg.Payload,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertReservation = `-- name: InsertReservation :exec
+INSERT INTO mini_stock.reservations (
+    id, tenant_id, order_id, status, created_at
+) VALUES (
+    $1, $2, $3, $4, $5
+)
+`
+
+type InsertReservationParams struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	OrderID   uuid.UUID
+	Status    string
+	CreatedAt time.Time
+}
+
+func (q *Queries) InsertReservation(ctx context.Context, arg InsertReservationParams) error {
+	_, err := q.db.Exec(ctx, insertReservation,
+		arg.ID,
+		arg.TenantID,
+		arg.OrderID,
+		arg.Status,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertReservationLine = `-- name: InsertReservationLine :exec
+INSERT INTO mini_stock.reservation_lines (
+    tenant_id, reservation_id, sku, quantity
+) VALUES (
+    $1, $2, $3, $4
+)
+`
+
+type InsertReservationLineParams struct {
+	TenantID      uuid.UUID
+	ReservationID uuid.UUID
+	Sku           string
+	Quantity      int32
+}
+
+func (q *Queries) InsertReservationLine(ctx context.Context, arg InsertReservationLineParams) error {
+	_, err := q.db.Exec(ctx, insertReservationLine,
+		arg.TenantID,
+		arg.ReservationID,
+		arg.Sku,
+		arg.Quantity,
+	)
+	return err
+}
+
 const listStockItems = `-- name: ListStockItems :many
 SELECT tenant_id, sku, name, unit_price, currency_code, on_hand, reserved
 FROM mini_stock.stock_items
@@ -76,4 +174,62 @@ func (q *Queries) ListStockItems(ctx context.Context) ([]MiniStockStockItem, err
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockStockItemsBySKUs = `-- name: LockStockItemsBySKUs :many
+SELECT tenant_id, sku, name, unit_price, currency_code, on_hand, reserved
+FROM mini_stock.stock_items
+WHERE sku = ANY($1::text[])
+ORDER BY sku
+FOR UPDATE
+`
+
+func (q *Queries) LockStockItemsBySKUs(ctx context.Context, dollar_1 []string) ([]MiniStockStockItem, error) {
+	rows, err := q.db.Query(ctx, lockStockItemsBySKUs, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MiniStockStockItem{}
+	for rows.Next() {
+		var i MiniStockStockItem
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.Sku,
+			&i.Name,
+			&i.UnitPrice,
+			&i.CurrencyCode,
+			&i.OnHand,
+			&i.Reserved,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordInbox = `-- name: RecordInbox :execrows
+INSERT INTO mini_stock.inbox (
+    tenant_id, consumer, event_id
+) VALUES (
+    $1, $2, $3
+) ON CONFLICT DO NOTHING
+`
+
+type RecordInboxParams struct {
+	TenantID uuid.UUID
+	Consumer string
+	EventID  uuid.UUID
+}
+
+func (q *Queries) RecordInbox(ctx context.Context, arg RecordInboxParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordInbox, arg.TenantID, arg.Consumer, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

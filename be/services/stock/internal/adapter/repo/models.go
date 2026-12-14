@@ -5,6 +5,8 @@
 package repo
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
@@ -14,7 +16,7 @@ type MiniStockInbox struct {
 	TenantID    uuid.UUID
 	Consumer    string
 	EventID     uuid.UUID
-	ProcessedAt pgtype.Timestamptz
+	ProcessedAt time.Time
 }
 
 type MiniStockOutbox struct {
@@ -22,7 +24,7 @@ type MiniStockOutbox struct {
 	TenantID    uuid.UUID
 	Type        string
 	Payload     []byte
-	CreatedAt   pgtype.Timestamptz
+	CreatedAt   time.Time
 	PublishedAt pgtype.Timestamptz
 }
 
@@ -31,7 +33,7 @@ type MiniStockReservation struct {
 	TenantID  uuid.UUID
 	OrderID   uuid.UUID
 	Status    string
-	CreatedAt pgtype.Timestamptz
+	CreatedAt time.Time
 }
 
 type MiniStockReservationLine struct {

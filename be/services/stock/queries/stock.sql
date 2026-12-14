@@ -8,3 +8,43 @@ SELECT tenant_id, sku, name, unit_price, currency_code, on_hand, reserved
 FROM mini_stock.stock_items
 WHERE sku = ANY($1::text[])
 ORDER BY sku;
+
+-- name: LockStockItemsBySKUs :many
+SELECT tenant_id, sku, name, unit_price, currency_code, on_hand, reserved
+FROM mini_stock.stock_items
+WHERE sku = ANY($1::text[])
+ORDER BY sku
+FOR UPDATE;
+
+-- name: AddStockReserved :exec
+UPDATE mini_stock.stock_items
+SET reserved = reserved + $2
+WHERE sku = $1;
+
+-- name: InsertReservation :exec
+INSERT INTO mini_stock.reservations (
+    id, tenant_id, order_id, status, created_at
+) VALUES (
+    $1, $2, $3, $4, $5
+);
+
+-- name: InsertReservationLine :exec
+INSERT INTO mini_stock.reservation_lines (
+    tenant_id, reservation_id, sku, quantity
+) VALUES (
+    $1, $2, $3, $4
+);
+
+-- name: InsertOutbox :exec
+INSERT INTO mini_stock.outbox (
+    id, tenant_id, type, payload, created_at
+) VALUES (
+    $1, $2, $3, $4, $5
+);
+
+-- name: RecordInbox :execrows
+INSERT INTO mini_stock.inbox (
+    tenant_id, consumer, event_id
+) VALUES (
+    $1, $2, $3
+) ON CONFLICT DO NOTHING;

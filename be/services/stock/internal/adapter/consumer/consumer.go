@@ -1,0 +1,33 @@
+package consumer
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/nats-io/nats.go/jetstream"
+	"github.com/tiennguyen2406/MiniProject/pkg/inbox"
+	"github.com/tiennguyen2406/MiniProject/pkg/outbox"
+	"github.com/tiennguyen2406/MiniProject/services/stock/internal/usecase"
+)
+
+const (
+	// ConsumerName is stored in mini_stock.inbox.consumer.
+	ConsumerName = "stock.reserve"
+	// DurableName is the JetStream durable consumer identifier.
+	DurableName = "stock-reserve"
+)
+
+// Run consumes mini.ord.order.approved events from JetStream until ctx is cancelled.
+func Run(ctx context.Context, js jetstream.JetStream, uc *usecase.StockUsecase) error {
+	cfg := inbox.ConsumerConfig{
+		StreamName:  outbox.StreamName,
+		DurableName: DurableName,
+		Subjects:    []string{outbox.EventOrderApproved},
+	}
+	return inbox.RunConsumer(ctx, js, cfg, func(hCtx context.Context, env outbox.Envelope) error {
+		if env.Type != outbox.EventOrderApproved {
+			return fmt.Errorf("%w: unexpected event type %s", inbox.ErrBadEventData, env.Type)
+		}
+		return uc.ReserveForOrder(hCtx, ConsumerName, env)
+	})
+}

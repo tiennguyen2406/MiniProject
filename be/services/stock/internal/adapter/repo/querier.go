@@ -9,8 +9,14 @@ import (
 )
 
 type Querier interface {
+	AddStockReserved(ctx context.Context, arg AddStockReservedParams) error
 	GetStockItemsBySKUs(ctx context.Context, dollar_1 []string) ([]MiniStockStockItem, error)
+	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
+	InsertReservation(ctx context.Context, arg InsertReservationParams) error
+	InsertReservationLine(ctx context.Context, arg InsertReservationLineParams) error
 	ListStockItems(ctx context.Context) ([]MiniStockStockItem, error)
+	LockStockItemsBySKUs(ctx context.Context, dollar_1 []string) ([]MiniStockStockItem, error)
+	RecordInbox(ctx context.Context, arg RecordInboxParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

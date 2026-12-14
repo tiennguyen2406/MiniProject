@@ -2,18 +2,27 @@ package usecase
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/tiennguyen2406/MiniProject/pkg/db"
+	"github.com/tiennguyen2406/MiniProject/pkg/inbox"
 	"github.com/tiennguyen2406/MiniProject/pkg/money"
+	"github.com/tiennguyen2406/MiniProject/pkg/outbox"
+	"github.com/tiennguyen2406/MiniProject/pkg/tenant"
 	"github.com/tiennguyen2406/MiniProject/services/stock/internal/adapter/repo"
 	"github.com/tiennguyen2406/MiniProject/services/stock/internal/domain"
 )
 
-// StockUsecase coordinates stock queries inside tenant-isolated transactions.
+const eventSource = "stock"
+
+// StockUsecase coordinates stock queries and reservations inside tenant-isolated transactions.
 type StockUsecase struct {
 	pool *pgxpool.Pool
 }
@@ -63,6 +72,169 @@ func (u *StockUsecase) GetItems(ctx context.Context, skus []string) ([]domain.St
 		return nil, err
 	}
 	return items, nil
+}
+
+// ReserveForOrder idempotently locks SKUs in sorted order and reserves all lines or none.
+func (u *StockUsecase) ReserveForOrder(
+	ctx context.Context,
+	consumerName string,
+	env outbox.Envelope,
+) error {
+	orderID, lines, err := parseOrderApproved(env)
+	if err != nil {
+		return err
+	}
+
+	tenantCtx := tenant.WithIdentity(ctx, tenant.NewIdentity(env.TenantID, "system", nil))
+	return db.InTx(tenantCtx, u.pool, func(tx pgx.Tx) error {
+		q := repo.New(tx)
+		rowsAffected, err := q.RecordInbox(tenantCtx, repo.RecordInboxParams{
+			TenantID: env.TenantID,
+			Consumer: consumerName,
+			EventID:  env.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("record stock inbox: %w", err)
+		}
+		if rowsAffected == 0 {
+			return nil
+		}
+
+		return reserveOrEmitFailure(tenantCtx, q, env, orderID, lines)
+	})
+}
+
+func reserveOrEmitFailure(
+	ctx context.Context,
+	q *repo.Queries,
+	env outbox.Envelope,
+	orderID uuid.UUID,
+	lines []domain.ReserveLine,
+) error {
+	skus := sortedLineSKUs(lines)
+	lockedRows, err := q.LockStockItemsBySKUs(ctx, skus)
+	if err != nil {
+		return fmt.Errorf("lock stock items: %w", err)
+	}
+	items, err := toDomainItems(lockedRows)
+	if err != nil {
+		return err
+	}
+
+	causeID := env.ID.String()
+	if shortSKUs := domain.CheckAvailability(items, lines); len(shortSKUs) > 0 {
+		return emitStockOutbox(
+			ctx, q, outbox.EventReservationFailed, env.TenantID, orderID.String(), &causeID,
+			outbox.ReservationFailedData{OrderID: orderID.String(), ShortSKUs: shortSKUs},
+		)
+	}
+
+	resID, err := persistReservation(ctx, q, env.TenantID, orderID, lines)
+	if err != nil {
+		return err
+	}
+	return emitStockOutbox(
+		ctx, q, outbox.EventReservationHeld, env.TenantID, orderID.String(), &causeID,
+		outbox.ReservationHeldData{OrderID: orderID.String(), ReservationID: resID.String()},
+	)
+}
+
+func persistReservation(
+	ctx context.Context,
+	q *repo.Queries,
+	tenantID uuid.UUID,
+	orderID uuid.UUID,
+	lines []domain.ReserveLine,
+) (uuid.UUID, error) {
+	resID, err := uuid.NewV7()
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("generate reservation id: %w", err)
+	}
+	err = q.InsertReservation(ctx, repo.InsertReservationParams{
+		ID:        resID,
+		TenantID:  tenantID,
+		OrderID:   orderID,
+		Status:    domain.ReservationStatusHeld,
+		CreatedAt: time.Now().UTC(),
+	})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("insert reservation: %w", err)
+	}
+	for _, line := range lines {
+		if err := q.AddStockReserved(ctx, repo.AddStockReservedParams{
+			Sku:      line.SKU,
+			Reserved: line.Quantity,
+		}); err != nil {
+			return uuid.Nil, fmt.Errorf("add reserved for %s: %w", line.SKU, err)
+		}
+		if err := q.InsertReservationLine(ctx, repo.InsertReservationLineParams{
+			TenantID:      tenantID,
+			ReservationID: resID,
+			Sku:           line.SKU,
+			Quantity:      line.Quantity,
+		}); err != nil {
+			return uuid.Nil, fmt.Errorf("insert reservation line %s: %w", line.SKU, err)
+		}
+	}
+	return resID, nil
+}
+
+func emitStockOutbox(
+	ctx context.Context,
+	q *repo.Queries,
+	eventType string,
+	tenantID uuid.UUID,
+	corrID string,
+	causeID *string,
+	data any,
+) error {
+	env, payload, err := outbox.NewEnvelope(eventType, eventSource, tenantID, corrID, causeID, data)
+	if err != nil {
+		return fmt.Errorf("build stock event %s: %w", eventType, err)
+	}
+	if err := q.InsertOutbox(ctx, repo.InsertOutboxParams{
+		ID:        env.ID,
+		TenantID:  env.TenantID,
+		Type:      env.Type,
+		Payload:   payload,
+		CreatedAt: env.OccurredAt.UTC(),
+	}); err != nil {
+		return fmt.Errorf("insert stock outbox %s: %w", eventType, err)
+	}
+	return nil
+}
+
+func parseOrderApproved(env outbox.Envelope) (uuid.UUID, []domain.ReserveLine, error) {
+	var data outbox.OrderApprovedData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		return uuid.Nil, nil, fmt.Errorf("%w: decode order.approved data: %v", inbox.ErrBadEventData, err)
+	}
+	orderID, err := uuid.Parse(strings.TrimSpace(data.OrderID))
+	if err != nil || orderID == uuid.Nil {
+		return uuid.Nil, nil, fmt.Errorf("%w: invalid orderId %q", inbox.ErrBadEventData, data.OrderID)
+	}
+	if len(data.Lines) == 0 {
+		return uuid.Nil, nil, fmt.Errorf("%w: empty lines", inbox.ErrBadEventData)
+	}
+	lines := make([]domain.ReserveLine, 0, len(data.Lines))
+	for _, l := range data.Lines {
+		sku := strings.TrimSpace(l.SKU)
+		if sku == "" || l.Quantity <= 0 {
+			return uuid.Nil, nil, fmt.Errorf("%w: invalid line sku=%q qty=%d", inbox.ErrBadEventData, l.SKU, l.Quantity)
+		}
+		lines = append(lines, domain.ReserveLine{SKU: sku, Quantity: l.Quantity})
+	}
+	sort.Slice(lines, func(i, j int) bool { return lines[i].SKU < lines[j].SKU })
+	return orderID, lines, nil
+}
+
+func sortedLineSKUs(lines []domain.ReserveLine) []string {
+	skus := make([]string, 0, len(lines))
+	for _, l := range lines {
+		skus = append(skus, l.SKU)
+	}
+	sort.Strings(skus)
+	return skus
 }
 
 func dedupeSKUs(skus []string) []string {
