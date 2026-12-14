@@ -5,6 +5,7 @@ package grpc_test
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
 	orderv1 "github.com/tiennguyen2406/MiniProject/gen/go/mini/order/v1"
@@ -145,6 +147,100 @@ func TestCreateOrder_AC10_IdempotencyConcurrent(t *testing.T) {
 	}
 }
 
+func TestOrderAudit_EX06_ApproveRejectLoggedAndAppendOnly(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	appPool := setupIsolatedTestDB(t, ctx)
+	orderClient := startTestServers(t, appPool)
+
+	anCtx := withUserAndKey(ctx, tenantAID, "an", []string{"order.create"}, uuid.NewString())
+	ord1, err := orderClient.CreateOrder(anCtx, &orderv1.CreateOrderRequest{
+		Lines: []*orderv1.CreateOrderLineInput{{Sku: "BAN-01", Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("CreateOrder 1 failed: %v", err)
+	}
+	anCtx2 := withUserAndKey(ctx, tenantAID, "an", []string{"order.create"}, uuid.NewString())
+	ord2, err := orderClient.CreateOrder(anCtx2, &orderv1.CreateOrderRequest{
+		Lines: []*orderv1.CreateOrderLineInput{{Sku: "BAN-01", Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("CreateOrder 2 failed: %v", err)
+	}
+
+	chiCtx := withUserAndKey(ctx, tenantAID, "chi", []string{"order.approve"}, "")
+	if _, err := orderClient.ApproveOrder(chiCtx, &orderv1.ApproveOrderRequest{Id: ord1.GetOrder().GetId()}); err != nil {
+		t.Fatalf("ApproveOrder failed: %v", err)
+	}
+	wantReason := "Thiếu chứng từ giao nhận kho"
+	if _, err := orderClient.RejectOrder(chiCtx, &orderv1.RejectOrderRequest{
+		Id:     ord2.GetOrder().GetId(),
+		Reason: wantReason,
+	}); err != nil {
+		t.Fatalf("RejectOrder failed: %v", err)
+	}
+
+	assertAuditRow(t, ctx, appPool, ord1.GetOrder().GetId(), "APPROVE", "APPROVED", "")
+	assertAuditRow(t, ctx, appPool, ord2.GetOrder().GetId(), "REJECT", "REJECTED", wantReason)
+	assertAuditAppendOnlyAndRLS(t, ctx, appPool)
+}
+
+func assertAuditRow(
+	t *testing.T,
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	orderID, action, toStatus, wantReason string,
+) {
+	t.Helper()
+	tCtx := tenant.WithIdentity(ctx, tenant.NewIdentity(uuid.MustParse(tenantAID), "chi", nil))
+	var actor, gotAction, fromSt, toSt, reason string
+	var createdAt time.Time
+	err := db.InTx(tCtx, pool, func(tx pgx.Tx) error {
+		return tx.QueryRow(
+			tCtx,
+			`SELECT actor, action, from_status, to_status, COALESCE(reason, ''), created_at
+			 FROM mini_order.audit_logs WHERE order_id = $1`,
+			uuid.MustParse(orderID),
+		).Scan(&actor, &gotAction, &fromSt, &toSt, &reason, &createdAt)
+	})
+	if err != nil {
+		t.Fatalf("query audit_logs for %s: %v", orderID, err)
+	}
+	if actor != "chi" || gotAction != action || fromSt != "PENDING_APPROVAL" || toSt != toStatus || reason != wantReason || createdAt.IsZero() {
+		t.Fatalf("unexpected audit row: actor=%s action=%s %s->%s reason=%q at=%v", actor, gotAction, fromSt, toSt, reason, createdAt)
+	}
+}
+
+func assertAuditAppendOnlyAndRLS(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	tACtx := tenant.WithIdentity(ctx, tenant.NewIdentity(uuid.MustParse(tenantAID), "chi", nil))
+	for _, stmt := range []string{
+		`UPDATE mini_order.audit_logs SET actor = 'tamper'`,
+		`DELETE FROM mini_order.audit_logs`,
+	} {
+		err := db.InTx(tACtx, pool, func(tx pgx.Tx) error {
+			_, execErr := tx.Exec(tACtx, stmt)
+			return execErr
+		})
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+			t.Fatalf("expected SQLSTATE 42501 for %q, got %v", stmt, err)
+		}
+	}
+
+	tBCtx := tenant.WithIdentity(ctx, tenant.NewIdentity(uuid.MustParse(tenantBID), "dung", nil))
+	var cnt int
+	if err := db.InTx(tBCtx, pool, func(tx pgx.Tx) error {
+		return tx.QueryRow(tBCtx, `SELECT count(*) FROM mini_order.audit_logs`).Scan(&cnt)
+	}); err != nil {
+		t.Fatalf("query audit_logs as Tenant B: %v", err)
+	}
+	if cnt != 0 {
+		t.Fatalf("expected 0 audit rows visible to Tenant B via RLS, got %d", cnt)
+	}
+}
+
 func withUserAndKey(ctx context.Context, tenantID, userID string, caps []string, idemKey string) context.Context {
 	out := tenant.AppendToOutgoingContext(ctx, tenant.NewIdentity(uuid.MustParse(tenantID), userID, caps))
 	if idemKey != "" {
@@ -256,7 +352,7 @@ func setupIsolatedTestDB(t *testing.T, ctx context.Context) *pgxpool.Pool {
 	}
 
 	testDB := "neo_mini_test_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+testDB); err != nil {
+	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+testDB+" TEMPLATE template0"); err != nil {
 		adminPool.Close()
 		t.Fatalf("create test db %s: %v", testDB, err)
 	}
@@ -283,6 +379,7 @@ func setupIsolatedTestDB(t *testing.T, ctx context.Context) *pgxpool.Pool {
 		filepath.Join(beRoot, "services", "order", "migrations", "00001_init_order.sql"),
 		filepath.Join(beRoot, "services", "order", "migrations", "00002_add_cancelled_status.sql"),
 		filepath.Join(beRoot, "services", "order", "migrations", "00003_add_dead_letter.sql"),
+		filepath.Join(beRoot, "services", "order", "migrations", "00004_add_audit_logs.sql"),
 	}
 	for _, m := range migrations {
 		upSQL := extractGooseUp(t, m)

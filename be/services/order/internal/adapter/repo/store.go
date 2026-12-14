@@ -178,6 +178,20 @@ func (s *PgOrderStore) InsertOutbox(ctx context.Context, env outbox.Envelope, pa
 	})
 }
 
+func (s *PgOrderStore) InsertAuditLog(ctx context.Context, entry domain.AuditEntry) error {
+	return s.q.InsertAuditLog(ctx, InsertAuditLogParams{
+		ID:         entry.ID,
+		TenantID:   entry.TenantID,
+		OrderID:    entry.OrderID,
+		Actor:      entry.Actor,
+		Action:     entry.Action,
+		FromStatus: entry.FromStatus,
+		ToStatus:   entry.ToStatus,
+		Reason:     pgtype.Text{String: entry.Reason, Valid: entry.Reason != ""},
+		CreatedAt:  entry.CreatedAt.UTC(),
+	})
+}
+
 func (s *PgOrderStore) RecordInbox(
 	ctx context.Context,
 	tenantID uuid.UUID,

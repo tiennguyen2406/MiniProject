@@ -61,11 +61,13 @@ Phần cuối kết quả thật:
 PASS
 ok  	github.com/tiennguyen2406/MiniProject/pkg/inbox	0.700s
 === RUN   TestOrderRLS_AC04_CrossTenantGetOrder
---- PASS: TestOrderRLS_AC04_CrossTenantGetOrder (0.52s)
+--- PASS: TestOrderRLS_AC04_CrossTenantGetOrder (0.66s)
 === RUN   TestCreateOrder_AC10_IdempotencyConcurrent
---- PASS: TestCreateOrder_AC10_IdempotencyConcurrent (0.46s)
+--- PASS: TestCreateOrder_AC10_IdempotencyConcurrent (0.33s)
+=== RUN   TestOrderAudit_EX06_ApproveRejectLoggedAndAppendOnly
+--- PASS: TestOrderAudit_EX06_ApproveRejectLoggedAndAppendOnly (0.27s)
 PASS
-ok  	github.com/tiennguyen2406/MiniProject/services/order/internal/adapter/grpc	1.000s
+ok  	github.com/tiennguyen2406/MiniProject/services/order/internal/adapter/grpc	1.288s
 === RUN   TestStockRLS_AC04_CrossTenantIsolation
 --- PASS: TestStockRLS_AC04_CrossTenantIsolation (0.46s)
 === RUN   TestRLS_AC12_MissingTenantAndDeleteDenied
@@ -151,4 +153,5 @@ Sau đó đã khôi phục `FOR UPDATE`, sinh lại `sqlc` và chạy lại `go 
   - **EX-03 (Thủ kho điều chỉnh tồn, không được làm `on_hand < reserved`):** Đạt — bổ sung RPC `AdjustStock` và endpoint BFF `POST /api/stock-items/{sku}/adjust` kiểm tra capability `stock.adjust`, khóa dòng `FOR UPDATE`, kiểm tra `on_hand + delta >= reserved` (trả `FAILED_PRECONDITION` / `ON_HAND_BELOW_RESERVED` nếu vi phạm), giữ biên `on_hand == reserved` hợp lệ và cách ly chéo tenant bằng RLS (kiểm chứng bởi `TestStockItem_ValidateAdjustment_EX03` và `TestStockAdjust_EX03_SafeAdjustmentAndBelowReservedDenied`).
   - **EX-04 (Test E2E giao diện bằng Playwright):** Đạt — bộ kịch bản Chromium trong `fe/e2e/order-flow.spec.ts` chạy qua toàn bộ stack thật kiểm chứng 3 luồng: `an` tạo đơn → `chi` duyệt (`RESERVED`) → hủy đơn (`CANCELLED`), `dung` xem đơn Công ty A bị `NOT_FOUND`, `binh` không thể tự duyệt & từ chối ngắn/đủ ký tự (`3 passed` trong `15.2s`).
   - **EX-05 (Thử lại tối đa 5 lần khi consumer lỗi tạm rồi ghi `dead_letter`):** Đạt — cấu hình JetStream `MaxDeliver = 5`, consumer gọi `NakWithDelay` ở 4 lần lỗi tạm đầu và ở lần thứ 5 tự động ghi bản ghi vào `<schema>.dead_letter` (có `ENABLE/FORCE ROW LEVEL SECURITY`, quyền `SELECT/INSERT` cho `mini_app`) rồi `Term()` (kiểm chứng bởi `TestConsumer_EX05_Retries5TimesThenWritesDeadLetter`).
-- **Điều chưa làm:** Chưa làm `EX-06` (audit log).
+  - **EX-06 (Ghi nhật ký kiểm toán bất biến cho Duyệt/Từ chối):** Đạt — ghi bản ghi `mini_order.audit_logs` (`actor`, `action`, `from_status`, `to_status`, `reason`, `created_at`) trong cùng transaction khi Duyệt/Từ chối; bảng chỉ cấp `SELECT/INSERT` cho `mini_app`, bật `ENABLE/FORCE RLS` và có trigger chặn `UPDATE/DELETE` (kiểm chứng bởi `TestOrderAudit_EX06_ApproveRejectLoggedAndAppendOnly`).
+- **Điều chưa làm:** Không có — đã hoàn thành và kiểm chứng đầy đủ cả 12/12 tiêu chí bắt buộc (`AC-01`..`AC-12`) và 6/6 phần mở rộng (`EX-01`..`EX-06`).

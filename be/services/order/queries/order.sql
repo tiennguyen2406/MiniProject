@@ -81,3 +81,10 @@ INSERT INTO mini_order.inbox (
 ) VALUES (
     $1, $2, $3
 ) ON CONFLICT DO NOTHING;
+
+-- name: InsertAuditLog :exec
+INSERT INTO mini_order.audit_logs (
+    id, tenant_id, order_id, actor, action, from_status, to_status, reason, created_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
+);

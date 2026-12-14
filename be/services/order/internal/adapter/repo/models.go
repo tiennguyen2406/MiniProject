@@ -12,6 +12,30 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+type MiniOrderAuditLog struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	OrderID    uuid.UUID
+	Actor      string
+	Action     string
+	FromStatus string
+	ToStatus   string
+	Reason     pgtype.Text
+	CreatedAt  time.Time
+}
+
+type MiniOrderDeadLetter struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Consumer  string
+	EventID   uuid.UUID
+	Subject   string
+	Payload   []byte
+	ErrorMsg  string
+	Attempts  int32
+	CreatedAt time.Time
+}
+
 type MiniOrderIdempotencyKey struct {
 	TenantID  uuid.UUID
 	UserID    string

@@ -14,6 +14,7 @@ type Querier interface {
 	GetIdempotencyOrderID(ctx context.Context, arg GetIdempotencyOrderIDParams) (uuid.UUID, error)
 	GetOrderByID(ctx context.Context, id uuid.UUID) (MiniOrderOrder, error)
 	GetOrderByIDForUpdate(ctx context.Context, id uuid.UUID) (MiniOrderOrder, error)
+	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
 	InsertOrder(ctx context.Context, arg InsertOrderParams) error
 	InsertOrderLine(ctx context.Context, arg InsertOrderLineParams) error
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error

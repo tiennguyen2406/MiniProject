@@ -85,6 +85,41 @@ func (q *Queries) GetOrderByIDForUpdate(ctx context.Context, id uuid.UUID) (Mini
 	return i, err
 }
 
+const insertAuditLog = `-- name: InsertAuditLog :exec
+INSERT INTO mini_order.audit_logs (
+    id, tenant_id, order_id, actor, action, from_status, to_status, reason, created_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
+)
+`
+
+type InsertAuditLogParams struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	OrderID    uuid.UUID
+	Actor      string
+	Action     string
+	FromStatus string
+	ToStatus   string
+	Reason     pgtype.Text
+	CreatedAt  time.Time
+}
+
+func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error {
+	_, err := q.db.Exec(ctx, insertAuditLog,
+		arg.ID,
+		arg.TenantID,
+		arg.OrderID,
+		arg.Actor,
+		arg.Action,
+		arg.FromStatus,
+		arg.ToStatus,
+		arg.Reason,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const insertOrder = `-- name: InsertOrder :exec
 INSERT INTO mini_order.orders (
     id, tenant_id, code, status, created_by, total_amount, currency_code, created_at, updated_at

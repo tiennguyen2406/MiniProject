@@ -34,6 +34,7 @@ type OrderStore interface {
 	UpdateOrderDecision(ctx context.Context, order *domain.Order) error
 	UpdateOrderStatus(ctx context.Context, order *domain.Order) error
 	InsertOutbox(ctx context.Context, env outbox.Envelope, payload []byte) error
+	InsertAuditLog(ctx context.Context, entry domain.AuditEntry) error
 	RecordInbox(ctx context.Context, tenantID uuid.UUID, consumer string, eventID uuid.UUID) (bool, error)
 }
 
@@ -231,11 +232,15 @@ func (u *OrderUsecase) ApproveOrder(ctx context.Context, orderID uuid.UUID) (*do
 		if order.CreatedBy == id.UserID {
 			return fmt.Errorf("%w: người lập không thể tự duyệt đơn của mình", domain.ErrSelfApproval)
 		}
+		fromStatus := order.Status
 		if err := order.Approve(id.UserID, u.nowFn()); err != nil {
 			return err
 		}
 		if err := store.UpdateOrderDecision(ctx, order); err != nil {
 			return fmt.Errorf("update approved order: %w", err)
+		}
+		if err := recordAudit(ctx, store, order, domain.ActionApprove, fromStatus); err != nil {
+			return err
 		}
 		if err := emitOrderApprovedOutbox(ctx, store, order); err != nil {
 			return err
@@ -359,11 +364,15 @@ func (u *OrderUsecase) RejectOrder(ctx context.Context, orderID uuid.UUID, reaso
 		if order.CreatedBy == id.UserID {
 			return fmt.Errorf("%w: người lập không thể tự từ chối đơn của mình", domain.ErrSelfApproval)
 		}
+		fromStatus := order.Status
 		if err := order.Reject(id.UserID, reason, u.nowFn()); err != nil {
 			return err
 		}
 		if err := store.UpdateOrderDecision(ctx, order); err != nil {
 			return fmt.Errorf("update rejected order: %w", err)
+		}
+		if err := recordAudit(ctx, store, order, domain.ActionReject, fromStatus); err != nil {
+			return err
 		}
 		updated = order
 		return nil
@@ -421,6 +430,28 @@ func emitOrderCancelledOutbox(ctx context.Context, store OrderStore, order *doma
 	}
 	if err := store.InsertOutbox(ctx, env, payload); err != nil {
 		return fmt.Errorf("insert order.cancelled outbox: %w", err)
+	}
+	return nil
+}
+
+func recordAudit(ctx context.Context, store OrderStore, order *domain.Order, action, fromStatus string) error {
+	auditID, err := uuid.NewV7()
+	if err != nil {
+		return fmt.Errorf("generate audit id: %w", err)
+	}
+	err = store.InsertAuditLog(ctx, domain.AuditEntry{
+		ID:         auditID,
+		TenantID:   order.TenantID,
+		OrderID:    order.ID,
+		Actor:      order.DecidedBy,
+		Action:     action,
+		FromStatus: fromStatus,
+		ToStatus:   order.Status,
+		Reason:     order.RejectReason,
+		CreatedAt:  order.UpdatedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("insert audit log: %w", err)
 	}
 	return nil
 }

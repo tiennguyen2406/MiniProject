@@ -207,7 +207,7 @@ func setupStockTestDB(t *testing.T, ctx context.Context) (*pgxpool.Pool, *pgxpoo
 	}
 
 	testDB := "neo_mini_test_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+testDB); err != nil {
+	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+testDB+" TEMPLATE template0"); err != nil {
 		adminPool.Close()
 		t.Fatalf("create test db %s: %v", testDB, err)
 	}

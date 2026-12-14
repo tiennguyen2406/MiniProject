@@ -59,6 +59,19 @@ type OrderLine struct {
 	LineAmount money.Money
 }
 
+// AuditEntry records an immutable state transition decision on an order.
+type AuditEntry struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	OrderID    uuid.UUID
+	Actor      string
+	Action     string
+	FromStatus string
+	ToStatus   string
+	Reason     string
+	CreatedAt  time.Time
+}
+
 // Order represents a sales order aggregate.
 type Order struct {
 	ID           uuid.UUID

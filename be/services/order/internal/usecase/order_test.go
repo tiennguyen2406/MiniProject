@@ -313,6 +313,7 @@ type memoryStore struct {
 	orders  map[uuid.UUID]*domain.Order
 	idem    map[string]uuid.UUID
 	outbox  []outbox.Envelope
+	audits  []domain.AuditEntry
 	inbox   map[string]struct{}
 }
 
@@ -383,6 +384,11 @@ func (m *memoryStore) UpdateOrderStatus(_ context.Context, order *domain.Order) 
 
 func (m *memoryStore) InsertOutbox(_ context.Context, env outbox.Envelope, _ []byte) error {
 	m.outbox = append(m.outbox, env)
+	return nil
+}
+
+func (m *memoryStore) InsertAuditLog(_ context.Context, entry domain.AuditEntry) error {
+	m.audits = append(m.audits, entry)
 	return nil
 }
 
