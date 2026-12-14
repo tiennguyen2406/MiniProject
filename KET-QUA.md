@@ -1,0 +1,119 @@
+# Kết quả kiểm tra NEO Mini
+
+## 1. Bảng kết quả tiêu chí AC-01 đến AC-12
+
+| Mã | Tình huống | Kết quả | Tên test tự động |
+|---|---|---|---|
+| AC-01 | `an` tạo đơn 2 dòng, giá lấy từ kho, tổng đúng đến đồng | Đạt | `TestCreateOrder_AC01_UsesStockPriceAndExactTotal` |
+| AC-02 | `an` (không có `order.approve`) duyệt đơn bị `PERMISSION_DENIED`; web không hiện nút | Đạt | `TestApprove_AC02_MissingApproveCapabilityDenied` |
+| AC-03 | `binh` tự duyệt đơn mình lập bị `PERMISSION_DENIED` (`SELF_APPROVAL`) | Đạt | `TestApprove_AC03_SelfApprovalDenied` |
+| AC-04 | `dung` (tenant B) xem đơn/hàng tenant A bị `NOT_FOUND`; SQL bằng `mini_app` ra 0 dòng | Đạt | `TestOrderRLS_AC04_CrossTenantGetOrder`, `TestStockRLS_AC04_CrossTenantIsolation` |
+| AC-05 | `chi` duyệt đơn đủ hàng → đơn sang `RESERVED`, `reserved` tăng đúng | Đạt | `TestSaga_AC05_ApproveSufficientStockReserved` |
+| AC-06 | Duyệt đơn có 1 dòng thiếu hàng → đơn sang `OUT_OF_STOCK`, không giữ dòng nào | Đạt | `TestSaga_AC06_ApproveInsufficientStockOutOfStock` |
+| AC-07 | Giao trùng sự kiện `mini.ord.order.approved` 2 lần → chỉ giữ hàng 1 lần | Đạt | `TestReserve_AC07_DuplicateOrderApprovedEvent` |
+| AC-08 | Hai đơn tranh mặt hàng còn 1 xử lý song song (20 lần liền) → đúng 1 giữ, 1 thiếu | Đạt | `TestReserve_AC08_ConcurrentLastUnitContention` |
+| AC-09 | Duyệt đơn đang `REJECTED` → `FAILED_PRECONDITION` (`INVALID_TRANSITION`) | Đạt | `TestApprove_AC09_InvalidTransitionFromRejected` |
+| AC-10 | Gửi `CreateOrder` song song cùng `Idempotency-Key` → 1 đơn, mã không nhảy số | Đạt | `TestCreateOrder_AC10_IdempotencyConcurrent` |
+| AC-11 | Lý do `"Hết hàng"` (8 ký tự có dấu) bị `INVALID_ARGUMENT`; 500 ký tự có dấu hợp lệ | Đạt | `TestReject_AC11_ReasonUnicodeRuneLength` |
+| AC-12 | `mini_app` truy vấn khi chưa đặt `app.tenant_id` báo lỗi; `DELETE` bị từ chối quyền | Đạt | `TestRLS_AC12_MissingTenantAndDeleteDenied` |
+
+## 2. Các lệnh kiểm đã chạy và kết quả thật
+
+### 2.1 Kiểm tra hợp đồng Protobuf, format và phân tích tĩnh (`be/`)
+```powershell
+buf lint
+gofmt -l .
+go vet ./...
+```
+Kết quả:
+```text
+=== buf lint ===
+buf lint: OK
+=== gofmt -l . ===
+gofmt: OK
+=== go vet ./... ===
+go vet: OK
+```
+
+### 2.2 Unit test (`be/`)
+```powershell
+go test -v -count=1 ./...
+```
+Phần cuối kết quả thật:
+```text
+ok  	github.com/tiennguyen2406/MiniProject/pkg/db	0.022s
+ok  	github.com/tiennguyen2406/MiniProject/pkg/inbox	0.017s
+ok  	github.com/tiennguyen2406/MiniProject/pkg/money	0.013s
+ok  	github.com/tiennguyen2406/MiniProject/pkg/outbox	0.019s
+ok  	github.com/tiennguyen2406/MiniProject/pkg/tenant	0.023s
+ok  	github.com/tiennguyen2406/MiniProject/services/bff/internal	0.023s
+ok  	github.com/tiennguyen2406/MiniProject/services/order/internal/usecase	0.022s
+```
+
+### 2.3 Integration test với PostgreSQL & NATS JetStream thật (`be/`)
+```powershell
+go test -v -tags integration -count=1 ./...
+```
+Phần cuối kết quả thật:
+```text
+=== RUN   TestOrderRLS_AC04_CrossTenantGetOrder
+--- PASS: TestOrderRLS_AC04_CrossTenantGetOrder (0.52s)
+=== RUN   TestCreateOrder_AC10_IdempotencyConcurrent
+--- PASS: TestCreateOrder_AC10_IdempotencyConcurrent (0.46s)
+PASS
+ok  	github.com/tiennguyen2406/MiniProject/services/order/internal/adapter/grpc	1.000s
+=== RUN   TestStockRLS_AC04_CrossTenantIsolation
+--- PASS: TestStockRLS_AC04_CrossTenantIsolation (0.51s)
+=== RUN   TestRLS_AC12_MissingTenantAndDeleteDenied
+--- PASS: TestRLS_AC12_MissingTenantAndDeleteDenied (0.47s)
+PASS
+ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/adapter/grpc	1.006s
+=== RUN   TestReserve_AC07_DuplicateOrderApprovedEvent
+--- PASS: TestReserve_AC07_DuplicateOrderApprovedEvent (0.50s)
+=== RUN   TestReserve_AC08_ConcurrentLastUnitContention
+--- PASS: TestReserve_AC08_ConcurrentLastUnitContention (0.87s)
+PASS
+ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/usecase	1.401s
+=== RUN   TestSaga_AC05_ApproveSufficientStockReserved
+--- PASS: TestSaga_AC05_ApproveSufficientStockReserved (3.88s)
+=== RUN   TestSaga_AC06_ApproveInsufficientStockOutOfStock
+--- PASS: TestSaga_AC06_ApproveInsufficientStockOutOfStock (3.36s)
+PASS
+ok  	github.com/tiennguyen2406/MiniProject/tests/integration	7.266s
+```
+
+### 2.4 Build Frontend Next.js (`fe/`)
+```powershell
+pnpm build
+```
+Phần cuối kết quả thật:
+```text
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /orders
+├ ƒ /orders/[id]
+└ ƒ /orders/new
+```
+
+## 3. Kết quả lần chạy đỏ đối chứng âm AC-08
+
+Khi tạm bỏ `FOR UPDATE` ở truy vấn `LockStockItemsBySKUs` (`be/services/stock/queries/stock.sql`), sinh lại `sqlc` và chạy:
+```powershell
+go test -v -tags integration -count=1 -run TestReserve_AC08_ConcurrentLastUnitContention ./services/stock/internal/usecase
+```
+Kết quả chạy đỏ thu được:
+```text
+=== RUN   TestReserve_AC08_ConcurrentLastUnitContention
+    reserve_integration_test.go:98: iter 1 goroutine 1 failed: add reserved for DEN-01: ERROR: new row for relation "stock_items" violates check constraint "chk_stock_reserved" (SQLSTATE 23514)
+--- FAIL: TestReserve_AC08_ConcurrentLastUnitContention (0.30s)
+FAIL
+FAIL	github.com/tiennguyen2406/MiniProject/services/stock/internal/usecase	0.313s
+FAIL
+```
+Sau đó đã khôi phục `FOR UPDATE`, sinh lại `sqlc` và chạy lại `go test -v -tags integration -count=1 ./...` đạt xanh toàn bộ.
+
+## 4. Phần mở rộng (EX) và điều chưa làm
+
+- **Phần EX đã làm:** Chưa triển khai `EX-01` đến `EX-06`; tập trung hoàn thiện và kiểm chứng chặt chẽ toàn bộ yêu cầu cốt lõi `AC-01` đến `AC-12`.
+- **Điều chưa làm:** Chưa tự động hóa kịch bản Playwright trên trình duyệt (`EX-04`); giao diện web đã kiểm tra bằng `pnpm build` và chạy thực tế qua 4 màn hình.
