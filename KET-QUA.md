@@ -74,12 +74,16 @@ ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/adapter/grpc	
 --- PASS: TestReserve_AC08_ConcurrentLastUnitContention (0.87s)
 PASS
 ok  	github.com/tiennguyen2406/MiniProject/services/stock/internal/usecase	1.401s
+=== RUN   TestSaga_EX02_RelayOffApproveThenRelayOnReserved
+--- PASS: TestSaga_EX02_RelayOffApproveThenRelayOnReserved (4.69s)
 === RUN   TestSaga_AC05_ApproveSufficientStockReserved
---- PASS: TestSaga_AC05_ApproveSufficientStockReserved (3.88s)
+--- PASS: TestSaga_AC05_ApproveSufficientStockReserved (3.32s)
 === RUN   TestSaga_AC06_ApproveInsufficientStockOutOfStock
---- PASS: TestSaga_AC06_ApproveInsufficientStockOutOfStock (3.36s)
+--- PASS: TestSaga_AC06_ApproveInsufficientStockOutOfStock (3.64s)
+=== RUN   TestSaga_EX01_CancelReservedOrderReleasesStock
+--- PASS: TestSaga_EX01_CancelReservedOrderReleasesStock (3.92s)
 PASS
-ok  	github.com/tiennguyen2406/MiniProject/tests/integration	7.266s
+ok  	github.com/tiennguyen2406/MiniProject/tests/integration	15.599s
 ```
 
 ### 2.4 Build Frontend Next.js (`fe/`)
@@ -117,4 +121,5 @@ Sau đó đã khôi phục `FOR UPDATE`, sinh lại `sqlc` và chạy lại `go 
 
 - **Phần EX đã làm:**
   - **EX-01 (Hủy đơn đã giữ hàng — bước bù trừ):** Đạt — khi hủy đơn `RESERVED`, service đơn chuyển `CANCELLED` và phát `mini.ord.order.cancelled`; service kho nhận sự kiện qua inbox, khóa dòng theo `sku` và nhả lại số lượng `reserved` (kiểm chứng bởi `TestCancel_EX01_ReservedOrderCancelledAndInvalidFromPending` và `TestSaga_EX01_CancelReservedOrderReleasesStock`).
-- **Điều chưa làm:** Chưa làm `EX-02`..`EX-06` (Playwright, dead-letter, audit log); giao diện web đã kiểm tra bằng `pnpm build` và chạy thực tế qua 4 màn hình.
+  - **EX-02 (Tắt relay, duyệt đơn, bật lại relay):** Đạt — khi đặt `OUTBOX_RELAY_ENABLED=false` ở service đơn, duyệt đơn xong đơn vẫn ở `APPROVED`, kho chưa giữ hàng và `mini_order.outbox` còn `1` dòng chưa phát (`published_at IS NULL`); sau khi bật lại relay (`OUTBOX_RELAY_ENABLED=true`), sự kiện tự động được phát tới kho và đơn chuyển sang `RESERVED` (kiểm chứng bởi `TestSaga_EX02_RelayOffApproveThenRelayOnReserved`).
+- **Điều chưa làm:** Chưa làm `EX-03`..`EX-06` (điều chỉnh tồn kho an toàn, Playwright, dead-letter, audit log); giao diện web đã kiểm tra bằng `pnpm build` và chạy thực tế qua 4 màn hình.

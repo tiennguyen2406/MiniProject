@@ -136,13 +136,18 @@ func startBackgroundWorkers(
 	js jetstream.JetStream,
 	uc *usecase.OrderUsecase,
 ) {
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		if err := relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			slog.Error("order relay stopped with error", "error", err)
-		}
-	}()
+	if envOrDefault("OUTBOX_RELAY_ENABLED", "true") == "false" {
+		slog.Info("order outbox relay disabled by OUTBOX_RELAY_ENABLED=false")
+	} else {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := relay.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				slog.Error("order relay stopped with error", "error", err)
+			}
+		}()
+	}
+	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		if err := orderconsumer.Run(ctx, js, uc); err != nil && !errors.Is(err, context.Canceled) {

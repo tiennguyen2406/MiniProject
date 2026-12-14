@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -319,7 +320,7 @@ func buildBinary(t *testing.T, beRoot, outPath, pkg string) string {
 	return outPath
 }
 
-func startProcess(t *testing.T, binPath, workDir string, env []string, grpcAddr string) {
+func startProcess(t *testing.T, binPath, workDir string, env []string, grpcAddr string) func() {
 	t.Helper()
 	cmd := exec.Command(binPath)
 	cmd.Dir = workDir
@@ -330,21 +331,26 @@ func startProcess(t *testing.T, binPath, workDir string, env []string, grpcAddr 
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start %s: %v", binPath, err)
 	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	})
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		})
+	}
+	t.Cleanup(stop)
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		conn, err := net.DialTimeout("tcp", grpcAddr, 200*time.Millisecond)
 		if err == nil {
 			_ = conn.Close()
-			return
+			return stop
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatalf("%s did not listen on %s in time; logs:\n%s", binPath, grpcAddr, logs.String())
+	return stop
 }
 
 func dialGRPC(t *testing.T, addr string) *grpc.ClientConn {
