@@ -26,17 +26,30 @@ MiniProject/
 └── KET-QUA.md
 ```
 
-## 2. Yêu cầu môi trường (chạy từ máy trống)
+## 2. Yêu cầu môi trường & Phiên bản
 
+### Công cụ trên máy
 | Công cụ | Phiên bản | Kiểm tra |
 |---|---|---|
-| Go | `1.27.3` | `go version` |
-| Docker Desktop + Compose | Đang chạy | `docker compose version` |
+| Go | `1.27.3` (`go 1.27.0` + `toolchain go1.27.3`) | `go version` |
+| Docker Desktop + Compose | Docker `29.1.3` / Compose `v5.0.0` | `docker --version; docker compose version` |
 | Buf | `v1.54.0` | `buf --version` |
 | sqlc | `v1.30.0` | `sqlc version` |
 | goose | `v3.30.1` | `goose -version` |
 | Node.js | `24.x` | `node -v` |
 | pnpm | `11.17.0` | `pnpm -v` |
+
+### Thư viện & Image hạ tầng
+| Hạng mục | Phiên bản |
+|---|---|
+| `github.com/jackc/pgx/v5` | `v5.13.0` |
+| `google.golang.org/grpc` | `v1.85.0` |
+| `github.com/nats-io/nats.go` | `v1.55.0` |
+| `github.com/google/uuid` | `v1.6.0` (dùng `UUIDv7`) |
+| `github.com/shopspring/decimal` | `v1.6.0` |
+| PostgreSQL image | `postgres:18.6` |
+| NATS image | `nats:2.15.2-alpine3.22` (chạy với `-js`) |
+| Next.js / React / Tailwind CSS | `16.4.6` / `19.3.1` / `4.x` |
 
 ## 3. Hướng dẫn chạy từ máy trống tới demo (PowerShell)
 
@@ -95,15 +108,17 @@ Mở trình duyệt tại **`http://127.0.0.1:3000`**.
 Người dùng mẫu:
 - `an` (Công ty A): `order.create`
 - `binh` (Công ty A): `order.create`, `order.approve`
-- `chi` (Công ty A): `order.approve`
-- `dung` (Công ty B): `order.create`, `order.approve`
+- `chi` (Công ty A): `order.approve`, `stock.adjust`
+- `dung` (Công ty B): `order.create`, `order.approve`, `stock.adjust`
 
 Luồng thử nghiệm:
 1. Chọn **`an`** → tạo đơn (`BAN-01` SL `2`, `DEN-01` SL `1`) → tổng tiền `2.950.000 ₫`, không có nút Duyệt.
 2. Đổi sang **`binh`** → tạo đơn → vào chi tiết đơn vừa lập → không tự duyệt được.
-3. Đổi sang **`chi`** → mở đơn của `an` → bấm **Duyệt** → đợi ~1 giây bấm **Làm mới** → đơn chuyển **`Đã giữ hàng`** (`RESERVED`).
-4. Tạo đơn đặt `DEN-01` SL `1` (còn 0 vì đơn trước đã giữ) → **`chi`** bấm **Duyệt** → bấm **Làm mới** → đơn chuyển **`Thiếu hàng`** (`OUT_OF_STOCK`).
-5. Đổi sang **`dung`** (Công ty B) → không thấy đơn hay tồn kho của Công ty A.
+3. Đổi sang **`chi`** → mở đơn của `an` → bấm **Duyệt** → đợi ~1 giây bấm **Làm mới trạng thái** → đơn chuyển **`Đã giữ hàng`** (`RESERVED`).
+4. Tạo đơn đặt `DEN-01` SL `1` (còn 0 vì đơn trước đã giữ) → **`chi`** bấm **Duyệt** → bấm **Làm mới trạng thái** → đơn chuyển **`Thiếu hàng`** (`OUT_OF_STOCK`).
+5. Trên `/orders` với tài khoản **`chi`**, thử điều chỉnh tồn kho (EX-03): nhập `-9` ở `BAN-01` đang giữ hàng → bị chặn với `ON_HAND_BELOW_RESERVED`.
+6. Mở lại đơn `RESERVED` của `an` → **`chi`** bấm **Hủy đơn** (EX-01) → đơn sang **`Đã hủy`** (`CANCELLED`) và kho nhả lại số lượng đã giữ.
+7. Đổi sang **`dung`** (Công ty B) → không thấy đơn hay tồn kho của Công ty A.
 
 ## 4. Chạy kiểm thử tự động
 
@@ -117,8 +132,10 @@ go test -v -count=1 ./...
 go test -v -tags integration -count=1 ./...
 ```
 
-Kiểm tra build Frontend tại thư mục `fe/`:
+Kiểm tra build và test E2E Playwright tại thư mục `fe/` (khi toàn bộ dịch vụ ở Bước 4 đang chạy):
 
 ```powershell
 pnpm build
+pnpm exec playwright install chromium
+pnpm test:e2e
 ```
